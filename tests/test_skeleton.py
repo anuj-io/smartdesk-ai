@@ -49,7 +49,12 @@ def test_database_commits_and_rolls_back(tmp_path) -> None:
         connection.execute("SELECT 1")
 
 
-def test_supervisor_scaffold() -> None:
-    result = build_supervisor().invoke({"thread_id": "test", "messages": []})
-    assert result["thread_id"] == "test"
-    assert result["notice"] == "Helpdesk routing is not available yet."
+def test_supervisor_clarifies_empty_conversation() -> None:
+    from unittest.mock import Mock
+
+    retriever = Mock()
+    result = build_supervisor(retriever, Settings()).invoke({"messages": []})
+    assert result["messages"] == []
+    assert result["action"] == "clarify"
+    assert result["domain"] is None
+    retriever.search.assert_not_called()
