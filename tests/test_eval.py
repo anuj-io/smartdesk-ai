@@ -66,6 +66,8 @@ def test_offline_cli_ignores_credentials_and_preserves_chains(tmp_path, monkeypa
 
 def test_live_runner_requires_explicit_endpoint(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
     with pytest.raises(SystemExit) as exc:
         runner.main(["--live"])
     assert exc.value.code == 2

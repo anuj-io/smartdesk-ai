@@ -40,6 +40,7 @@ class Settings:
     llm_api_key: str = field(default="", repr=False)
     github_token: str = field(default="", repr=False)
     github_repository: str = ""
+    gemini_api_key: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -51,4 +52,5 @@ class Settings:
             llm_api_key=os.getenv("LLM_API_KEY", ""),
             github_token=os.getenv("GITHUB_TOKEN", ""),
             github_repository=os.getenv("GITHUB_REPOSITORY", ""),
+            gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
         )

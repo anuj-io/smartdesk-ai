@@ -11,6 +11,7 @@ import sqlite3
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
+from smartdesk.model import has_configured_model
 from smartdesk.state import Domain, Settings, TicketDraft
 from smartdesk.storage import DEFAULT_DATABASE
 
@@ -221,7 +222,7 @@ def render_app() -> None:
         st.header("Workspace")
         settings = Settings.from_env()
         st.caption("Private GitHub tickets" if settings.github_repository else "Local demo · Tickets stay in SQLite")
-        st.caption("Model-assisted answers" if settings.llm_model and settings.llm_api_key else "Offline policy search")
+        st.caption("Model-assisted answers" if has_configured_model(settings) else "Offline policy search")
         if st.button("New conversation", use_container_width=True):
             new_id, _ = open_conversation(path, None)
             st.query_params["conversation"] = new_id

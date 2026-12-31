@@ -13,7 +13,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from smartdesk.index import DATA_DIR, INDEX_DIR, LocalRetriever, load_index, load_records
-from smartdesk.model import Action, configured_model
+from smartdesk.model import (
+    Action, GEMINI_DECISION_MODEL, GEMINI_TEXT_MODEL, configured_model, uses_gemini,
+)
 from smartdesk.retrieval import Retriever
 from smartdesk.state import Domain, Settings
 from smartdesk.supervisor import build_supervisor
@@ -135,18 +137,26 @@ class CountedModel:
     def __init__(self, client):
         self.client = client
         self.calls = self.errors = 0
+        self.by_schema = {}
+
+    @property
+    def separate_excerpt(self):
+        return getattr(self.client, "separate_excerpt", False)
 
     def with_structured_output(self, schema, **kwargs):
         from langchain_core.runnables import RunnableLambda
 
         def invoke(messages):
             self.calls += 1
+            stats = self.by_schema.setdefault(schema.__name__, {"calls": 0, "errors": 0})
+            stats["calls"] += 1
             try:
                 return schema.model_validate(
                     self.client.with_structured_output(schema, **kwargs).invoke(messages)
                 )
             except Exception:
                 self.errors += 1
+                stats["errors"] += 1
                 raise
 
         return RunnableLambda(invoke)
@@ -173,9 +183,12 @@ def main(argv=None):
         from dotenv import load_dotenv
         load_dotenv()
         settings = Settings.from_env()
-        if not all([settings.llm_base_url, settings.llm_model, settings.llm_api_key]):
-            parser.error("--live requires LLM_BASE_URL, LLM_MODEL and LLM_API_KEY")
-        model = CountedModel(configured_model(settings))
+        if not settings.llm_base_url and not uses_gemini(settings):
+            parser.error("--live requires an explicit endpoint or Gemini configuration")
+        client = configured_model(settings)
+        if client is None:
+            parser.error("--live requires a model and an API key")
+        model = CountedModel(client)
     engines = {"lexical": LocalRetriever()}
     if args.engine != "lexical":
         if not (INDEX_DIR / "manifest.json").is_file():
@@ -192,8 +205,10 @@ def main(argv=None):
     meta = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "engine": args.engine, "mode": "live" if model else "offline",
-        "model": settings.llm_model if model else None,
+        "model": (GEMINI_TEXT_MODEL if uses_gemini(settings) else settings.llm_model) if model else None,
+        "decision_model": GEMINI_DECISION_MODEL if model and uses_gemini(settings) else None,
         "model_calls": model.calls if model else 0, "model_errors": model.errors if model else 0,
+        "calls_by_schema": model.by_schema if model else {},
         "cases": len(cases), "turns": len(turns), "bucket": args.bucket,
         "dataset_sha256": fingerprint([args.cases]),
         "handbook_sha256": fingerprint(DATA_DIR.glob("*.jsonl")),
@@ -205,8 +220,9 @@ def main(argv=None):
     from smartdesk.eval_metrics import summarize, markdown
     report["scores"] = summarize(turns, probes)
     args.output.with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    models = " + ".join(name for name in (meta["decision_model"], meta["model"]) if name)
     lines = ["# SmartDesk evaluation", "",
-             f"{meta['cases']} cases · {len(turns)} turns · {args.engine} · {meta['model'] or 'offline'}",
+             f"{meta['cases']} cases · {len(turns)} turns · {args.engine} · {models or 'offline'}",
              f"\nStructured calls {meta['model_calls']} · Errors {meta['model_errors']}", "",
              "## Retrieval with the target domain supplied", "",
              "| Engine | Queries | Recall@3 | MRR@3 |", "|---|---:|---:|---:|"]

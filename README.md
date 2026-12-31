@@ -47,6 +47,16 @@ Environment variables override the file.
 | `SMARTDESK_SEARCH` | Initial search mode for new conversations, `Lexical` or `FAISS`. |
 | `SMARTDESK_DB_PATH` | SQLite location, default `data/smartdesk.sqlite`. |
 
+To use Gemini, set `GEMINI_API_KEY` in `.env` and leave the generic model
+settings blank. If you set `LLM_BASE_URL` to the Gemini OpenAI-compatible URL,
+you can use either `GEMINI_API_KEY` or `LLM_API_KEY`. When both are present
+SmartDesk uses `GEMINI_API_KEY` for both Gemini services. The app uses
+`gemini-decision-2` for routing, grading and citation selection, and
+`gemini-3.5-flash-lite` for rewrites and excerpts. Without a key, the app
+uses offline rules. The [Decisions API](https://aistudio.google.com/docs/decisions-api)
+and [OpenAI compatibility](https://aistudio.google.com/docs/openai) guides
+describe the two endpoints.
+
 The local demo was tested on an Apple Silicon Mac with 16 GB RAM using
 [Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF)
 and llama.cpp. Run this in another terminal with the downloaded GGUF file.

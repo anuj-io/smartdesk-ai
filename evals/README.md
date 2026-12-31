@@ -19,7 +19,7 @@ uv run --locked --extra retrieval python -m smartdesk.eval --engine hybrid --out
 ```
 
 For a live run, use the [model setup](../README.md#semantic-search-and-model-setup)
-to populate LLM_BASE_URL, LLM_MODEL and LLM_API_KEY. The endpoint receives
+to configure Gemini or an explicit OpenAI-compatible model endpoint. The endpoint receives
 fictional questions, chat context and policy passages. Only use public or
 fictional inputs in reports you plan to commit.
 
