@@ -1,0 +1,430 @@
+"""Streamlit helpdesk UI and local, refresh-safe conversation state."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from functools import lru_cache
+import json
+import os
+from pathlib import Path
+import sqlite3
+from urllib.parse import urlparse
+from uuid import UUID, uuid4
+
+from smartdesk.state import Domain, Settings, TicketDraft
+from smartdesk.storage import DEFAULT_DATABASE
+
+
+def database_path() -> Path:
+    """Keep local conversation state alongside ticket checkpoints."""
+    return Path(os.environ.get("SMARTDESK_DB_PATH", str(DEFAULT_DATABASE)))
+
+
+def empty_conversation() -> dict:
+    return {
+        "messages": [],
+        "email": "",
+        "mode": "chat",
+        "draft": {},
+        "selected": None,
+        "tickets": [],
+        "retriever": "FAISS" if os.getenv("SMARTDESK_SEARCH") == "FAISS" else "Lexical",
+    }
+
+
+def _connect(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, timeout=15)
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS ui_conversations "
+        "(id TEXT PRIMARY KEY, state TEXT NOT NULL)"
+    )
+    return connection
+
+
+def load_conversation(path: Path, conversation_id: str) -> dict | None:
+    connection = _connect(path)
+    try:
+        row = connection.execute(
+            "SELECT state FROM ui_conversations WHERE id = ?", (conversation_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        state = empty_conversation()
+        state.update(json.loads(row[0]))
+        return state
+    finally:
+        connection.close()
+
+
+def save_conversation(path: Path, conversation_id: str, state: dict) -> None:
+    connection = _connect(path)
+    try:
+        with connection:
+            connection.execute(
+                "INSERT INTO ui_conversations (id, state) VALUES (?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET state = excluded.state",
+                (conversation_id, json.dumps(state)),
+            )
+    finally:
+        connection.close()
+
+
+def open_conversation(path: Path, requested: str | None) -> tuple[str, dict]:
+    """Only resume known random IDs. Unknown or malformed links start fresh."""
+    if requested:
+        try:
+            parsed = UUID(requested)
+            if parsed.version == 4 and str(parsed) == requested:
+                state = load_conversation(path, requested)
+                if state is not None:
+                    return requested, state
+        except (ValueError, AttributeError):
+            pass
+    conversation_id = str(uuid4())
+    state = empty_conversation()
+    save_conversation(path, conversation_id, state)
+    return conversation_id, state
+
+
+def draft_from_dict(values: dict) -> TicketDraft:
+    domain = values.get("domain")
+    return TicketDraft(
+        employee_email=values.get("employee_email", ""),
+        summary=values.get("summary", ""),
+        description=values.get("description", ""),
+        domain=Domain(domain) if domain in (Domain.IT, Domain.HR) else None,
+    )
+
+
+@lru_cache(maxsize=2)
+def make_retriever(kind: str):
+    if kind == "FAISS":
+        from smartdesk.index import load_index
+
+        return load_index()
+    from smartdesk.index import LocalRetriever
+
+    return LocalRetriever()
+
+
+def route_message(messages: list[dict], kind: str) -> dict:
+    from smartdesk.supervisor import build_supervisor
+
+    try:
+        retriever = make_retriever(kind)
+    except Exception:
+        if kind == "FAISS":
+            raise RetrievalUnavailable from None
+        raise
+    graph = build_supervisor(retriever, Settings.from_env())
+    return graph.invoke({"messages": messages})
+
+
+class RetrievalUnavailable(Exception):
+    """The optional local index could not be loaded."""
+
+
+def failure_message(error: Exception, fallback: str) -> str:
+    """Only display messages explicitly marked safe by the ticket service."""
+    try:
+        from smartdesk.github import TicketError
+    except ImportError:
+        return fallback
+    return str(error) if isinstance(error, TicketError) else fallback
+
+
+def ticket_service():
+    from smartdesk.tickets import TicketService
+
+    return TicketService(database_path(), Settings.from_env())
+
+
+def add_notice(state: dict, message: str) -> None:
+    state["messages"].append({"role": "assistant", "content": message})
+
+
+def handle_message(state: dict, prompt: str) -> None:
+    """Route one new message. No ticket is created by routing."""
+    state["messages"].append({"role": "user", "content": prompt})
+    try:
+        result = route_message(state["messages"], state["retriever"])
+        notice = result.get("notice") or "Could you clarify your request?"
+        action = result.get("action", "clarify")
+        add_notice(state, str(notice))
+        if action == "create":
+            domain = result.get("domain")
+            state["draft"] = {
+                "employee_email": state["email"],
+                "summary": "",
+                "description": "",
+                "domain": str(domain) if domain in (Domain.IT, Domain.HR) else "IT",
+            }
+            state["mode"] = "compose"
+        elif action == "track":
+            state["mode"] = "track"
+        elif action == "escalate":
+            state["draft"] = {
+                "employee_email": state["email"],
+                "summary": "",
+                "description": prompt,
+                "domain": str(result.get("domain") or "IT"),
+            }
+            state["mode"] = "offer"
+    except RetrievalUnavailable:
+        add_notice(state, "FAISS could not be loaded. Build the local index or switch to Lexical in the sidebar.")
+    except Exception:
+        add_notice(state, "I couldn’t process that request. Please try again.")
+
+
+def safe_url(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = urlparse(value)
+    except ValueError:
+        return None
+    return value if parsed.scheme in ("https", "http") and parsed.netloc else None
+
+
+def issue_from_result(result: dict) -> dict:
+    if isinstance(result.get("issue"), dict):
+        return result["issue"]
+    return result
+
+
+def issue_notice(issue: dict) -> str:
+    number = issue.get("number")
+    if not number:
+        return "Your decision was saved. Check ticket tracking for the latest status."
+    url = safe_url(issue.get("url"))
+    return f"Ticket #{number} was created." + (f" [Open ticket]({url})" if url else "")
+
+
+def render_app() -> None:
+    import streamlit as st
+
+    path = database_path()
+    requested = st.query_params.get("conversation")
+    conversation_id, state = open_conversation(path, requested)
+    if requested != conversation_id:
+        st.query_params["conversation"] = conversation_id
+
+    def save_and_rerun() -> None:
+        save_conversation(path, conversation_id, state)
+        st.rerun()
+
+    st.title("SmartDesk AI")
+    st.caption("IT and HR helpdesk · Policy answers, support tickets and updates")
+
+    with st.sidebar:
+        st.header("Workspace")
+        settings = Settings.from_env()
+        st.caption("Private GitHub tickets" if settings.github_repository else "Local demo · Tickets stay in SQLite")
+        st.caption("Model-assisted answers" if settings.llm_model and settings.llm_api_key else "Offline policy search")
+        if st.button("New conversation", use_container_width=True):
+            new_id, _ = open_conversation(path, None)
+            st.query_params["conversation"] = new_id
+            st.rerun()
+        kind = st.selectbox(
+            "Knowledge search", ["Lexical", "FAISS"],
+            index=0 if state["retriever"] == "Lexical" else 1,
+            key=f"retriever_{conversation_id}",
+            help="Lexical works offline. FAISS requires a locally built index.",
+        )
+        if kind != state["retriever"]:
+            state["retriever"] = kind
+            save_conversation(path, conversation_id, state)
+        st.caption("Conversation links restore this local session. Keep the link private.")
+        st.caption("Use fictional employee details for the demo.")
+
+    # A checkpoint may have been saved just before the UI state was saved.
+    if state["mode"] == "chat":
+        try:
+            pending = ticket_service().pending(conversation_id)
+            if pending is not None:
+                state["draft"] = asdict(pending)
+                state["mode"] = "preview"
+                save_conversation(path, conversation_id, state)
+        except Exception:
+            pass
+
+    if not state["messages"]:
+        st.info("Ask an IT or HR policy question, request a ticket, or check an existing ticket.")
+        st.caption("Try a question or start a ticket")
+        examples = (
+            ("VPN setup", "How do I configure the company VPN?"),
+            ("Annual leave", "How do I request annual leave?"),
+            ("Create a ticket", "Create an IT support ticket"),
+            ("Track tickets", "Track my tickets"),
+        )
+        for offset in (0, 2):
+            for column, (label, question) in zip(st.columns(2), examples[offset:offset + 2]):
+                if column.button(label, key=f"example_{label}", use_container_width=True):
+                    handle_message(state, question)
+                    save_and_rerun()
+    for message in state["messages"]:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    mode = state["mode"]
+    if mode == "offer":
+        st.subheader("Need more help?")
+        st.write("The available policies don’t cover this question. You can prepare a support ticket.")
+        left, right = st.columns(2)
+        if left.button("Prepare ticket", key="offer_prepare"):
+            state["mode"] = "compose"
+            save_and_rerun()
+        if right.button("No thanks", key="offer_cancel"):
+            state["mode"] = "chat"
+            state["draft"] = {}
+            add_notice(state, "No ticket was created.")
+            save_and_rerun()
+    elif mode == "compose":
+        st.subheader("Prepare a ticket")
+        draft = draft_from_dict(state["draft"])
+        with st.form("ticket_compose"):
+            email = st.text_input("Employee email", value=draft.employee_email)
+            summary = st.text_input("Summary", value=draft.summary, max_chars=200)
+            description = st.text_area("Description", value=draft.description, height=140)
+            domain = st.selectbox("Department", [Domain.IT.value, Domain.HR.value],
+                                  index=1 if draft.domain == Domain.HR else 0)
+            submitted = st.form_submit_button("Review draft")
+        if submitted:
+            state["draft"] = asdict(TicketDraft(email.strip(), summary.strip(), description.strip(), Domain(domain)))
+            state["email"] = email.strip().lower()
+            save_conversation(path, conversation_id, state)
+            if not _valid_email(email) or not summary.strip() or not description.strip():
+                st.error("Enter a valid email, summary and description.")
+            else:
+                try:
+                    ticket_service().submit(conversation_id, draft_from_dict(state["draft"]))
+                    state["mode"] = "preview"
+                    save_and_rerun()
+                except Exception as error:
+                    st.error(failure_message(error, "The draft couldn’t be saved. Please try again."))
+        if st.button("Cancel draft", key="compose_cancel"):
+            state["mode"] = "chat"
+            state["draft"] = {}
+            add_notice(state, "The draft was cancelled.")
+            save_and_rerun()
+    elif mode == "preview":
+        st.subheader("Review ticket")
+        draft = draft_from_dict(state["draft"])
+        st.write("**Employee**")
+        st.text(draft.employee_email)
+        st.write("**Department**")
+        st.text(str(draft.domain or "IT"))
+        st.write("**Summary**")
+        st.text(draft.summary)
+        st.write("**Description**")
+        st.text(draft.description)
+        st.caption("A ticket is created only after you approve this draft.")
+        approve, edit, cancel = st.columns(3)
+        from smartdesk.tickets import TicketDecision
+
+        decision = None
+        if approve.button("Approve", key="ticket_approve"):
+            decision = TicketDecision.APPROVE
+        elif edit.button("Edit", key="ticket_edit"):
+            decision = TicketDecision.EDIT
+        elif cancel.button("Cancel", key="ticket_cancel"):
+            decision = TicketDecision.CANCEL
+        if decision is not None:
+            try:
+                result = ticket_service().decide(conversation_id, decision)
+                if decision == TicketDecision.EDIT:
+                    state["mode"] = "compose"
+                elif decision == TicketDecision.CANCEL:
+                    state["mode"] = "chat"
+                    state["draft"] = {}
+                    add_notice(state, "The draft was cancelled.")
+                else:
+                    state["mode"] = "chat"
+                    state["draft"] = {}
+                    add_notice(state, issue_notice(issue_from_result(result)))
+                    if result.get("backup_warning"):
+                        add_notice(state, "Ticket saved to SQLite. SQL export failed. Check disk space and run the backup command.")
+                save_and_rerun()
+            except Exception as error:
+                st.error(failure_message(error, "The decision couldn’t be completed. Please retry or check ticket tracking."))
+    elif mode in ("track", "results"):
+        st.subheader("Track tickets")
+        with st.form("ticket_lookup"):
+            email = st.text_input("Employee email", value=state["email"], key="lookup_email")
+            lookup = st.form_submit_button("Find tickets")
+        if lookup:
+            if not _valid_email(email):
+                st.error("Enter a valid employee email.")
+            else:
+                try:
+                    tickets = ticket_service().list_tickets(email.strip())
+                    normalized_email = email.strip().lower()
+                    if state["email"].lower() != normalized_email or not any(
+                        item.get("number") == state["selected"] for item in tickets
+                    ):
+                        state["selected"] = None
+                    state["email"] = normalized_email
+                    state["tickets"] = tickets
+                    state["mode"] = "results"
+                    save_and_rerun()
+                except Exception as error:
+                    st.error(failure_message(error, "Tickets couldn’t be loaded. Please try again."))
+        if mode == "results":
+            tickets = state["tickets"]
+            if not tickets:
+                st.info("No tickets found for this email.")
+            else:
+                numbers = [item["number"] for item in tickets if "number" in item]
+                if numbers:
+                    titles = {item["number"]: item.get("title", "") for item in tickets if "number" in item}
+                    selected = st.selectbox(
+                        "Ticket", numbers,
+                        index=numbers.index(state["selected"]) if state["selected"] in numbers else 0,
+                        format_func=lambda number: f"#{number} · {titles[number]}",
+                        key=f"ticket_select_{conversation_id}",
+                    )
+                    if st.button("View status", key="view_status"):
+                        state["selected"] = selected
+                        save_conversation(path, conversation_id, state)
+                    if state["selected"] is not None:
+                        try:
+                            detail = ticket_service().detail(state["email"], state["selected"])
+                            render_issue(detail)
+                        except Exception as error:
+                            st.error(failure_message(error, "Ticket details couldn’t be loaded or access was denied."))
+        if st.button("Back to chat", key="track_back"):
+            state["mode"] = "chat"
+            state["tickets"] = []
+            save_and_rerun()
+
+    prompt = st.chat_input("Ask an IT or HR question", disabled=mode != "chat")
+    if prompt and mode == "chat":
+        handle_message(state, prompt)
+        save_and_rerun()
+
+
+def _valid_email(value: str) -> bool:
+    parts = value.strip().split("@")
+    return len(parts) == 2 and bool(parts[0]) and "." in parts[1] and " " not in value
+
+
+def render_issue(issue: dict) -> None:
+    import streamlit as st
+
+    st.markdown(f"**Ticket #{issue.get('number', '—')} · {issue.get('title', '')}**")
+    if issue.get("backup_warning"):
+        st.warning("SQLite is up to date. SQL export failed. Check disk space and run the backup command.")
+    if issue.get("cached_at"):
+        st.warning(f"GitHub is unavailable. Showing the last saved status from {issue['cached_at']}.")
+    st.write(f"Status: {issue.get('status', 'unknown')}")
+    labels = [x for x in issue.get("labels") or [] if "employee_id:" not in str(x)]
+    if labels:
+        st.write("Labels: " + ", ".join(str(label.get("name", "")) if isinstance(label, dict) else str(label) for label in labels))
+    comment = issue.get("comment")
+    if comment:
+        st.write("Latest comment")
+        st.text(str(comment.get("body", "") if isinstance(comment, dict) else comment))
+    url = safe_url(issue.get("url"))
+    if url:
+        st.link_button("Open ticket", url)
