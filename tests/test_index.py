@@ -1,0 +1,139 @@
+"""Credential-free retrieval checks. FAISS checks use fake embeddings and real indexes."""
+
+from collections import Counter
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+import pytest
+from langchain_core.embeddings import Embeddings
+
+from smartdesk.index import LocalRetriever, build_indexes, load_index, load_records
+from smartdesk.state import Domain
+
+
+class FakeEmbeddings(Embeddings):
+    """Deterministic hashed word vectors for exercising the real FAISS store."""
+
+    @staticmethod
+    def vector(text: str) -> list[float]:
+        counts = Counter(re.findall(r"[a-z0-9]+", text.lower()))
+        vector = [0.0] * 512
+        for word, count in counts.items():
+            bucket = int.from_bytes(hashlib.sha256(word.encode()).digest()[:4], "big") % len(vector)
+            vector[bucket] += count
+        norm = math.sqrt(sum(value * value for value in vector)) or 1
+        return [value / norm for value in vector]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.vector(text)
+
+
+def test_reviewed_corpus_has_stable_ids_and_complete_records():
+    records = load_records()
+    assert len(records) == len({record.id for record in records}) >= 40
+    for domain in Domain:
+        subset = [record for record in records if record.domain == domain]
+        assert [record.id for record in subset] == [f"{domain.value}-{n:03}" for n in range(1, len(subset) + 1)]
+        assert all(record.source.endswith(record.id) for record in subset)
+        assert all(len(record.answer.split()) >= 12 for record in subset)
+    assert not any("flicker" in record.answer.lower() or "flicker" in record.question.lower()
+                   for record in records)
+
+
+@pytest.mark.parametrize(("domain", "query", "expected"), [
+    (Domain.IT, "How can I set up my VPN connection?", "IT-001"),
+    (Domain.IT, "I forgot my password", "IT-002"),
+    (Domain.IT, "Someone sent me a phishing email", "IT-016"),
+    (Domain.IT, "How do I connect to Wi-Fi?", "IT-006"),
+    (Domain.HR, "How much vacation leave do I have left?", "HR-008"),
+    (Domain.HR, "Where can I get my payslip?", "HR-005"),
+    (Domain.HR, "When will my salary be paid?", "HR-004"),
+    (Domain.HR, "I am sick and cannot work", "HR-002"),
+])
+def test_lexical_paraphrases(domain, query, expected):
+    hits = LocalRetriever().search(query, domain)
+    assert hits[0].id == expected
+    assert len(hits) <= 3
+    assert all(record.domain == domain for record in hits)
+
+
+def test_lexical_isolation_limits_and_gap():
+    retriever = LocalRetriever()
+    assert all(r.domain == Domain.HR for r in retriever.search("VPN setup", Domain.HR))
+    assert retriever.search("My monitor keeps flickering", Domain.IT) == []
+    assert retriever.search("", Domain.IT) == []
+    assert retriever.search("VPN", Domain.IT, limit=0) == []
+    assert len(retriever.search("VPN", Domain.IT, limit=1)) == 1
+    with pytest.raises(ValueError):
+        retriever.search("VPN", "UNKNOWN")
+
+
+def test_reject_duplicate_and_wrong_domain(tmp_path):
+    records = load_records()
+    row = records[0]
+    value = {"id": row.id, "domain": row.domain.value, "topic": row.topic,
+             "question": row.question, "answer": row.answer, "source": row.source}
+    (tmp_path / "it.jsonl").write_text((json.dumps(value) + "\n") * 2)
+    (tmp_path / "hr.jsonl").write_text("")
+    with pytest.raises(ValueError, match="it.jsonl:2"):
+        load_records(tmp_path)
+    (tmp_path / "it.jsonl").write_text(json.dumps({**value, "domain": "HR"}) + "\n")
+    with pytest.raises(ValueError, match="it.jsonl:1"):
+        load_records(tmp_path)
+
+
+@pytest.fixture
+def indexed(tmp_path):
+    pytest.importorskip("faiss")
+    pytest.importorskip("langchain_community")
+    path = tmp_path / "indices"
+    embeddings = FakeEmbeddings()
+    build_indexes(index_dir=path, embeddings=embeddings, model_name="fake-test-model")
+    return path, embeddings
+
+
+def test_faiss_roundtrip_and_domain_isolation(indexed):
+    path, embeddings = indexed
+    assert (path / "it" / "index.faiss").is_file()
+    assert (path / "hr" / "index.faiss").is_file()
+    assert not list(path.rglob("*.pkl"))
+    retriever = load_index(path, embeddings=embeddings, model_name="fake-test-model")
+    for domain, query, expected in [
+        (Domain.IT, "How do I configure the company VPN?", "IT-001"),
+        (Domain.HR, "Where can I download my payslip?", "HR-005"),
+    ]:
+        hits = retriever.search(query, domain)
+        assert hits[0].id == expected
+        assert len(hits) == 3
+        assert all(record.domain == domain for record in hits)
+        assert all(record.source.endswith(record.id) for record in hits)
+    assert len(retriever.search("VPN", Domain.HR, limit=1)) == 1
+    assert retriever.search(" ", Domain.IT) == []
+    assert retriever.search("VPN", Domain.IT, limit=0) == []
+
+
+def test_faiss_rejects_model_mismatch_and_corrupt_metadata(indexed):
+    path, embeddings = indexed
+    with pytest.raises(ValueError, match="Model name"):
+        load_index(path, embeddings=embeddings, model_name="other-model")
+    (path / "hr" / "records.json").write_text("[]")
+    with pytest.raises(ValueError, match="checksum"):
+        load_index(path, embeddings=embeddings)
+
+
+def test_cli_help_does_not_load_models():
+    result = subprocess.run(
+        [sys.executable, "-m", "smartdesk.index", "--help"],
+        capture_output=True, text=True, check=True,
+        cwd=Path(__file__).resolve().parents[1],
+    )
+    assert "--allow-download" in result.stdout
+    assert "--index-dir" in result.stdout
