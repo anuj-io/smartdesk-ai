@@ -23,3 +23,10 @@ indices/
 indexes/
 *.log
 .DS_Store
+# Local ticket archives, including custom database paths
+*.sql
+*.sql.tmp
+*.guard
+*.db.*
+backups/
+*.gguf
