@@ -72,7 +72,7 @@ summary. Live model calls require an explicit `--live` flag.
 uv run --locked python -m smartdesk.eval
 ```
 
-Compare the [lexical](evals/baseline/offline-lexical.md),
+Read the [first evaluation findings](evals/baseline/README.md) and compare the [lexical](evals/baseline/offline-lexical.md),
 [FAISS](evals/baseline/offline-faiss.md) and
 [experimental hybrid](evals/baseline/offline-hybrid.md) scores.
 

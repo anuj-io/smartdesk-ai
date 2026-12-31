@@ -69,3 +69,29 @@ def test_live_runner_requires_explicit_endpoint(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         runner.main(["--live"])
     assert exc.value.code == 2
+
+
+def test_failed_provider_cannot_be_reported_as_a_live_baseline(tmp_path, monkeypatch, capsys):
+    class OfflineEndpoint:
+        def with_structured_output(self, *args, **kwargs):
+            raise TimeoutError("provider-private-message")
+
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("LLM_MODEL", "test")
+    monkeypatch.setenv("LLM_API_KEY", "fake-secret")
+    monkeypatch.setattr(runner, "configured_model", lambda _: OfflineEndpoint())
+    output = tmp_path / "failed"
+    with pytest.raises(SystemExit):
+        runner.main(["--live", "--bucket", "paraphrase", "--output", str(output)])
+    errors = capsys.readouterr().err
+    assert "All model calls failed" in errors
+    assert "provider-private-message" not in errors
+    assert not output.with_suffix(".json").exists()
+
+
+def test_compare_rejects_different_handbooks():
+    from evals.compare import compare
+
+    meta = {"dataset_sha256": "cases", "handbook_sha256": "old", "bucket": None}
+    with pytest.raises(ValueError, match="handbook"):
+        compare({"metadata": meta}, {"metadata": dict(meta, handbook_sha256="new")})

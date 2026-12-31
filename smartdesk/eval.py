@@ -215,7 +215,7 @@ def main(argv=None):
             lines.append(f"| {name} | {result['n']} | {result['recall_at_3']:.3f} | {result['mrr_at_3']:.3f} |")
         else:
             lines.append(f"| {name} | 0 | — | — |")
-    lines.extend(["", markdown(report["scores"])])
+    lines.extend(["", markdown(report["scores"]).rstrip()])
     args.output.with_suffix(".md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(args.output.with_suffix(".md"))
 
