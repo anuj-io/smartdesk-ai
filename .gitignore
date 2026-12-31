@@ -33,3 +33,6 @@ backups/
 # Generated evaluation reports. Reviewed fictional baselines live separately.
 evals/runs/
 evals/candidates.jsonl
+
+# Local deployment planning
+/docs/aws-demo-plan.md
