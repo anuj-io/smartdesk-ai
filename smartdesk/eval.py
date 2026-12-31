@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from threading import Lock
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -60,7 +61,8 @@ def read_cases(path: Path, records: dict) -> list[Case]:
             for key in turn.sources + (turn.evidence or []):
                 if key not in records:
                     raise ValueError(f"Unknown policy {key} in {case.id}")
-            if any(records[key].domain != turn.domain for key in turn.sources):
+            source_domains = {records[key].domain for key in turn.sources}
+            if turn.sources and source_domains != ({turn.domain} if turn.domain else set(Domain)):
                 raise ValueError(f"Wrong source domain in {case.id}")
         cases.append(case)
     if not cases:
@@ -138,6 +140,7 @@ class CountedModel:
         self.client = client
         self.calls = self.errors = 0
         self.by_schema = {}
+        self._lock = Lock()
 
     @property
     def separate_excerpt(self):
@@ -147,16 +150,18 @@ class CountedModel:
         from langchain_core.runnables import RunnableLambda
 
         def invoke(messages):
-            self.calls += 1
-            stats = self.by_schema.setdefault(schema.__name__, {"calls": 0, "errors": 0})
-            stats["calls"] += 1
+            with self._lock:
+                self.calls += 1
+                stats = self.by_schema.setdefault(schema.__name__, {"calls": 0, "errors": 0})
+                stats["calls"] += 1
             try:
                 return schema.model_validate(
                     self.client.with_structured_output(schema, **kwargs).invoke(messages)
                 )
             except Exception:
-                self.errors += 1
-                stats["errors"] += 1
+                with self._lock:
+                    self.errors += 1
+                    stats["errors"] += 1
                 raise
 
         return RunnableLambda(invoke)

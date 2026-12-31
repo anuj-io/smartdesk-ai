@@ -86,6 +86,17 @@ Read the [first evaluation findings](evals/baseline/README.md) and compare the [
 [FAISS](evals/baseline/offline-faiss.md) and
 [experimental hybrid](evals/baseline/offline-hybrid.md) scores.
 
+The chat accepts up to 2,000 characters per message and 10 requests per minute
+per conversation. The model sees up to 12 recent messages. The full conversation
+stays available locally. The model boundary redacts common emails, phone
+numbers, IPs, identifiers and secret patterns. Names, addresses and other
+free-form personal details may still be present, so use fictional data.
+
+Independent IT and HR questions in one message can run in parallel with
+separate citations. Suggested tickets use the employee's recent description
+and still require review and approval. Use **Didn't answer my question** to
+review a redacted candidate for the local evaluation queue.
+
 ## Storage and checks
 
 SQLite stores checkpoints, employee mappings, drafts and ticket snapshots. A

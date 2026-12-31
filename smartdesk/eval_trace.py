@@ -21,6 +21,7 @@ def run_turn(graph, messages: list[dict]) -> dict:
     domain = None
     retrieved: list[list[str]] = []
     verdicts: list[str] = []
+    parts = None
     retry_start = None
     start = previous = perf_counter()
     for update in graph.stream({"messages": messages}, stream_mode="updates"):
@@ -37,11 +38,21 @@ def run_turn(graph, messages: list[dict]) -> dict:
                 retrieved.append([record.id for record in state["records"]])
             elif node == "grade":
                 verdicts.append(str(state["grade"].verdict))
+            elif node == "mixed":
+                parts = []
+                for part in state["part_traces"]:
+                    retrieved.extend(part["retrieved"])
+                    verdicts.extend(part["verdicts"])
+                    parts.append({
+                        "domain": str(part["domain"]), "action": part["action"],
+                        "retrieved": part["retrieved"], "verdicts": part["verdicts"],
+                        "citations": _CITATION.findall(part["notice"]),
+                    })
             elif node == "rewrite" and retry_start is None:
                 retry_start = previous
         previous = now
     end = perf_counter()
-    return {
+    result = {
         "route": route,
         "action": action,
         "domain": domain,
@@ -52,6 +63,9 @@ def run_turn(graph, messages: list[dict]) -> dict:
         "latency_ms": (end - start) * 1000,
         "retry_ms": (end - retry_start) * 1000 if retry_start is not None else 0.0,
     }
+    if parts is not None:
+        result["parts"] = parts
+    return result
 
 
 def probe_grade(question: str, records: list[KnowledgeRecord], model=None) -> str:

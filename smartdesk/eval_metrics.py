@@ -84,7 +84,10 @@ def summarize(turns: list[dict], probes: list[dict]) -> dict:
 
         if action == "answer":
             grounding_total += 1
-            if actual == "answer" and set(turn.get("citations", [])) & set(expected.get("sources", [])):
+            targets = set(expected.get("sources", []))
+            citations = set(turn.get("citations", []))
+            hit = bool(targets & citations) if expected.get("domain") else bool(targets) and targets <= citations
+            if actual == "answer" and hit:
                 grounding_hits += 1
             else:
                 fail("grounding", case_id)
@@ -105,9 +108,12 @@ def summarize(turns: list[dict], probes: list[dict]) -> dict:
                 boundary_violations += 1
                 fail("boundary_create", case_id)
 
-        domain = turn.get("domain") or expected.get("domain")
-        if domain in ("IT", "HR"):
-            for citation in turn.get("citations", []):
+        branches = turn.get("parts") or [turn]
+        for branch in branches:
+            domain = branch.get("domain") or expected.get("domain")
+            if domain not in ("IT", "HR"):
+                continue
+            for citation in branch.get("citations", []):
                 citation_domain = _citation_domain(citation)
                 if citation_domain is not None:
                     citation_total += 1
@@ -115,19 +121,21 @@ def summarize(turns: list[dict], probes: list[dict]) -> dict:
                         cross_citations += 1
                         fail("cross_domain_citation", case_id)
 
-        verdicts = turn.get("verdicts", [])
-        if verdicts:
-            graded_total += 1
-            first_relevant += verdicts[0] == "relevant"
-            final_relevant += verdicts[-1] == "relevant"
-        if len(verdicts) > 1 or len(turn.get("retrieved", [])) > 1:
-            retry_count += 1
-            rescued = len(verdicts) > 1 and verdicts[0] == "ambiguous" and verdicts[1] == "relevant"
-            if rescued:
-                retry_success += 1
-            else:
-                fail("retry", case_id)
-            retry_latencies.append(float(turn.get("retry_ms", 0)))
+        for branch in branches:
+            verdicts = branch.get("verdicts", [])
+            if verdicts:
+                graded_total += 1
+                first_relevant += verdicts[0] == "relevant"
+                final_relevant += verdicts[-1] == "relevant"
+            if len(verdicts) > 1 or len(branch.get("retrieved", [])) > 1:
+                retry_count += 1
+                rescued = len(verdicts) > 1 and verdicts[0] == "ambiguous" and verdicts[1] == "relevant"
+                if rescued:
+                    retry_success += 1
+                else:
+                    fail("retry", case_id)
+                if branch is turn:
+                    retry_latencies.append(float(turn.get("retry_ms", 0)))
         if turn.get("latency_ms") is not None:
             latencies.append(float(turn["latency_ms"]))
 
@@ -177,7 +185,7 @@ def summarize(turns: list[dict], probes: list[dict]) -> dict:
             "lift": retry_success / retry_count if retry_count else None,
             "graded_turns": graded_total, "first_relevant": first_relevant, "final_relevant": final_relevant,
             "overall_lift": (final_relevant - first_relevant) / graded_total if graded_total else None,
-            "added_latency_ms": {"total": retry_total_ms, "mean": retry_total_ms / retry_count if retry_count else None},
+            "added_latency_ms": {"total": retry_total_ms, "mean": retry_total_ms / len(retry_latencies) if retry_latencies else None},
         },
         "grading": {"accuracy": _ratio(probe_correct, len(probes)), "labels": labels, "confusion_matrix": matrix},
         "failed_case_ids": failures,

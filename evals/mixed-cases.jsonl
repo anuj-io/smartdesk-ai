@@ -1,0 +1,2 @@
+{"id":"M01","bucket":"boundary","turns":[{"question":"How do I request annual leave and configure VPN?","action":"answer","domain":null,"sources":["HR-001","IT-001"]}]}
+{"id":"M02","bucket":"boundary","turns":[{"question":"How do I reset my work password? When is payroll paid?","action":"answer","domain":null,"sources":["IT-002","HR-004"]}]}

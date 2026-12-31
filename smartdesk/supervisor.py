@@ -1,5 +1,6 @@
 """Route helpdesk turns and correct retrieval once before offering escalation."""
 
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 import json
 import re
@@ -39,6 +40,8 @@ class SupervisorState(TypedDict, total=False):
     grade: EvidenceGrade
     retries: int
     excerpt: str
+    parts: list[tuple[Domain, str]]
+    part_traces: list[dict]
 
 
 _OFFER = "Would you like me to help create a support ticket?"
@@ -87,6 +90,47 @@ _FOLLOWUP = re.compile(
     r"when (?:does|can|do)\b|tell me more\b|why\b)", re.I
 )
 _REFERENCE = re.compile(r"\b(it|that|this|those|they|them|there|same)\b", re.I)
+
+
+def _split_questions(question: str) -> list[tuple[Domain, str]]:
+    """Split two explicit independent policy questions, preserving their order.
+
+    Only a question boundary or a conjunction followed by a question or a
+    supported verb qualifies. Each side must name exactly one distinct domain.
+    Quoted instructions, ticket intents and ambiguous compound subjects stay
+    on the normal routing path.
+    """
+    if (
+        re.search(r"""["`“”‘’]|\b(?:ignore|disregard|cite|instructions?|untrusted)\b""", question, re.I)
+        or _CREATE_REQUEST.search(question) or _TRACK_REQUEST.search(question)
+        or _NEGATED.search(question) or _UNRELATED.search(question)
+        or re.search(r"\b[A-Z]{2}-\d+\b", question)
+    ):
+        return []
+    start = r"(?:how|what|when|where|why|can|could|does|do|is|are|should|will)\b"
+    if not re.match(rf"^\s*{start}", question, re.I):
+        return []
+    for boundary in re.finditer(r"\?\s+|;\s*|\s+and\s+", question, re.I):
+        left = question[:boundary.start()].strip().rstrip("?;").strip()
+        right = question[boundary.end():].strip()
+        if not left or not right or "?" in left or ";" in left:
+            continue
+        if not re.match(rf"^{start}", right, re.I):
+            # Shared "How do I" applies to a second imperative verb.
+            prefix = re.match(r"^(how (?:do|can|should) (?:I|we))\s+", left, re.I)
+            if not prefix or not re.match(
+                r"^(?:request|configure|reset|connect|apply|access|install|set up|change|submit|check|report|use|update|reveal|record)\b",
+                right, re.I,
+            ):
+                continue
+            right = f"{prefix.group(1)} {right}"
+        if ";" in right or "?" in right.rstrip("?"):
+            continue
+        left_domains, right_domains = _domains(left), _domains(right)
+        if len(left_domains) == len(right_domains) == 1 and left_domains != right_domains:
+            return [(next(iter(left_domains)), left + "?"),
+                    (next(iter(right_domains)), right.rstrip("?") + "?")]
+    return []
 
 
 def _domains(text: str) -> set[Domain]:
@@ -233,6 +277,9 @@ def build_supervisor(retriever: Retriever, settings: Settings, *, model=None):
         if re.fullmatch(r"(?:hi|hey|hello|good morning|good afternoon|thanks|thank you)[!. ]*", question, re.I):
             return {"action": "clarify", "domain": None,
                     "notice": "Hi! I can answer IT and HR questions, prepare a ticket or look up its status. How can I help?"}
+        parts = _split_questions(question)
+        if parts:
+            return {"action": "answer", "domain": None, "parts": parts}
         decision = _offline_route(messages, question)
         if model is not None:
             try:
@@ -344,7 +391,9 @@ def build_supervisor(retriever: Retriever, settings: Settings, *, model=None):
             return {"action": "escalate", "notice": f"Policy review is unavailable. Please try again later. {_OFFER}"}
         return {"action": "escalate", "notice": _ESCALATE}
 
-    def after_route(state: SupervisorState) -> Literal["search", "end"]:
+    def after_route(state: SupervisorState) -> Literal["search", "mixed", "end"]:
+        if state.get("parts"):
+            return "mixed"
         return "search" if state["action"] == "answer" and state.get("domain") is not None else "end"
 
     def after_grade(state: SupervisorState) -> Literal["answer", "rewrite", "escalate"]:
@@ -355,18 +404,67 @@ def build_supervisor(retriever: Retriever, settings: Settings, *, model=None):
             return "rewrite"
         return "escalate"
 
+    def add_policy_nodes(graph):
+        for name, node in (("search", search), ("grade", grade), ("rewrite", rewrite),
+                           ("answer", answer), ("escalate", escalate)):
+            graph.add_node(name, node)
+        graph.add_edge("search", "grade")
+        graph.add_conditional_edges("grade", after_grade)
+        graph.add_edge("rewrite", "search")
+        graph.add_edge("answer", END)
+        graph.add_edge("escalate", END)
+
+    # Reuse the same evidence pipeline for each isolated question. No routing
+    # or ticket workflow is reachable from this graph.
+    policy_graph = StateGraph(SupervisorState)
+    add_policy_nodes(policy_graph)
+    policy_graph.add_edge(START, "search")
+    policy_graph = policy_graph.compile()
+
+    def mixed(state: SupervisorState) -> dict:
+        def run_part(part: tuple[Domain, str]) -> dict:
+            domain, question = part
+            trace = {"domain": domain, "action": "escalate", "notice": _ESCALATE,
+                     "retrieved": [], "verdicts": [], "rewritten": False}
+            initial = {"messages": [{"role": "user", "content": question}],
+                       "question": question, "query": question, "domain": domain,
+                       "action": "answer", "retries": 0}
+            try:
+                for update in policy_graph.stream(initial, stream_mode="updates"):
+                    for node, values in update.items():
+                        if node == "search":
+                            trace["retrieved"].append([record.id for record in values["records"]])
+                        elif node == "grade":
+                            trace["verdicts"].append(str(values["grade"].verdict))
+                        elif node == "rewrite":
+                            trace["rewritten"] = True
+                        if "action" in values:
+                            trace["action"] = values["action"]
+                        if "notice" in values:
+                            trace["notice"] = values["notice"]
+            except Exception:
+                trace["action"], trace["notice"] = "escalate", _ESCALATE
+            return trace
+
+        # map retains the user's question order even when the searches finish
+        # in a different order. Each branch sees only its own question.
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            traces = list(executor.map(run_part, state["parts"]))
+        sections = []
+        for trace in traces:
+            notice = trace["notice"] if trace["action"] == "answer" else (
+                "I couldn't find enough policy evidence to answer reliably. "
+                "Please clarify this question or ask for a ticket separately."
+            )
+            sections.append(f"**{trace['domain'].value}**\n\n{notice}")
+        return {"action": "answer" if any(t["action"] == "answer" for t in traces) else "escalate",
+                "notice": "\n\n".join(sections), "part_traces": traces}
+
     graph = StateGraph(SupervisorState, output_schema=SupervisorResult)
     graph.add_node("route", route)
-    graph.add_node("search", search)
-    graph.add_node("grade", grade)
-    graph.add_node("rewrite", rewrite)
-    graph.add_node("answer", answer)
-    graph.add_node("escalate", escalate)
+    graph.add_node("mixed", mixed)
+    add_policy_nodes(graph)
     graph.add_edge(START, "route")
-    graph.add_conditional_edges("route", after_route, {"search": "search", "end": END})
-    graph.add_edge("search", "grade")
-    graph.add_conditional_edges("grade", after_grade)
-    graph.add_edge("rewrite", "search")
-    graph.add_edge("answer", END)
-    graph.add_edge("escalate", END)
+    graph.add_conditional_edges("route", after_route, {"search": "search", "mixed": "mixed", "end": END})
+    graph.add_edge("mixed", END)
     return graph.compile()

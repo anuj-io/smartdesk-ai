@@ -84,3 +84,23 @@ the context for the next turn. Earlier errors can affect later decisions.
 This small, designed set is a regression baseline. A single near miss changes
 the false-answer rate by 16.7 percentage points. Add unseen cases before using
 the numbers to estimate how often real employees will get correct answers.
+
+## Mixed-domain questions and live feedback
+
+The historical 33-turn set keeps its original expectations for comparisons,
+including B03's original clarification label. The app now answers B03 in two
+parallel domain branches. Run the separate mixed-domain set to score the new
+behavior, where a hit requires the expected citation from each branch.
+
+```sh
+uv run --locked python -m smartdesk.eval --cases evals/mixed-cases.jsonl --output evals/runs/mixed
+```
+
+Single-domain retry timing excludes mixed turns because their branches overlap.
+Mixed branch verdicts, citations and retrieved IDs remain visible in JSON.
+
+The **Didn't answer my question** control lets you review redacted text and
+save the turn to the ignored local file `evals/candidates.jsonl`. It stores no
+conversation ID or employee field. Remove names, addresses and any context
+that could identify a person before saving. A reviewer must confirm the
+expected action, domain and citations before adding a case to the suite.

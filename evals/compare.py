@@ -12,7 +12,8 @@ def passed(turn):
         return False
     if turn["action"] != "answer":
         return True
-    return bool(set(turn["citations"]) & set(expected["sources"]))
+    citations, targets = set(turn["citations"]), set(expected["sources"])
+    return bool(citations & targets) if expected["domain"] else bool(targets) and targets <= citations
 
 
 def compare(before, after):
