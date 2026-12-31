@@ -46,3 +46,12 @@ def test_it_evidence_and_domain_switch(graph):
 def test_conversation_intent(graph, query, expected):
     result, _ = ask(graph, query)
     assert result["action"] == expected
+
+
+def test_every_handbook_question_cites_its_own_policy(graph):
+    from smartdesk.index import load_records
+
+    for record in load_records():
+        result, _ = ask(graph, record.question)
+        assert result["domain"] == record.domain, record.id
+        assert f"[{record.id}]" in result["notice"], record.id

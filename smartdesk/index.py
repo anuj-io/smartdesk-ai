@@ -142,11 +142,15 @@ class LocalRetriever:
 def _local_embeddings(model_name: str, allow_download: bool) -> Embeddings:
     from langchain_huggingface import HuggingFaceEmbeddings
 
-    return HuggingFaceEmbeddings(
+    embeddings = HuggingFaceEmbeddings(
         model_name=model_name,
         model_kwargs={"device": "cpu", "local_files_only": not allow_download},
         encode_kwargs={"normalize_embeddings": True},
     )
+    # Initialize the model's native runtime before importing FAISS. Some CPU
+    # builds otherwise encounter an OpenMP conflict on the first inference.
+    embeddings.embed_query("SmartDesk")
+    return embeddings
 
 
 def _document_text(record: KnowledgeRecord) -> str:
@@ -166,13 +170,13 @@ def build_indexes(
     allow_download: bool = False,
 ) -> None:
     """Build one LangChain FAISS index per domain and save metadata as JSON."""
+    records = load_records(data_dir)
+    if embeddings is None:
+        embeddings = _local_embeddings(model_name, allow_download)
     import faiss
     from langchain_community.vectorstores import FAISS
     from langchain_core.documents import Document
 
-    records = load_records(data_dir)
-    if embeddings is None:
-        embeddings = _local_embeddings(model_name, allow_download)
     index_dir = Path(index_dir)
     index_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, Any] = {"version": 1, "model_name": model_name, "domains": {}}
@@ -234,11 +238,6 @@ def load_index(
     allow_download: bool = False,
 ) -> FaissRetriever:
     """Load trusted local FAISS files without Python pickle deserialization."""
-    import faiss
-    from langchain_community.docstore.in_memory import InMemoryDocstore
-    from langchain_community.vectorstores import FAISS
-    from langchain_core.documents import Document
-
     index_dir = Path(index_dir)
     manifest = json.loads((index_dir / "manifest.json").read_text(encoding="utf-8"))
     if manifest["version"] != 1:
@@ -247,6 +246,11 @@ def load_index(
         raise ValueError("Model name differs from the index manifest")
     if embeddings is None:
         embeddings = _local_embeddings(manifest["model_name"], allow_download)
+    import faiss
+    from langchain_community.docstore.in_memory import InMemoryDocstore
+    from langchain_community.vectorstores import FAISS
+    from langchain_core.documents import Document
+
     stores = {}
     records: dict[str, KnowledgeRecord] = {}
     for domain in Domain:

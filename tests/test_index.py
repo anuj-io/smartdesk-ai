@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from types import ModuleType
 
 import pytest
 from langchain_core.embeddings import Embeddings
@@ -137,3 +138,29 @@ def test_cli_help_does_not_load_models():
     )
     assert "--allow-download" in result.stdout
     assert "--index-dir" in result.stdout
+
+
+@pytest.mark.parametrize("allow_download", [False, True])
+def test_local_embedding_configuration_and_warmup(monkeypatch, allow_download):
+    from smartdesk.index import _local_embeddings
+
+    calls = []
+
+    class StubEmbeddings:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+
+        def embed_query(self, query):
+            calls.append(query)
+            return [1.0]
+
+    module = ModuleType("langchain_huggingface")
+    module.HuggingFaceEmbeddings = StubEmbeddings
+    monkeypatch.setitem(sys.modules, "langchain_huggingface", module)
+    assert isinstance(_local_embeddings("local-model", allow_download), StubEmbeddings)
+    assert calls == [
+        {"model_name": "local-model",
+         "model_kwargs": {"device": "cpu", "local_files_only": not allow_download},
+         "encode_kwargs": {"normalize_embeddings": True}},
+        "SmartDesk",
+    ]

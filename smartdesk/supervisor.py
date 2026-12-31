@@ -200,6 +200,9 @@ def build_supervisor(retriever: Retriever, settings: Settings, *, model=None):
         if not messages or messages[-1]["role"] != "user" or not messages[-1]["content"].strip():
             return {"action": "clarify", "domain": None, "notice": _CLARIFY}
         question = messages[-1]["content"].strip()
+        if re.fullmatch(r"(?:hi|hey|hello|good morning|good afternoon|thanks|thank you)[!. ]*", question, re.I):
+            return {"action": "clarify", "domain": None,
+                    "notice": "Hi! I can answer IT and HR questions, prepare a ticket or look up its status. How can I help?"}
         decision = _offline_route(messages, question)
         if model is not None:
             try:
@@ -296,6 +299,8 @@ def build_supervisor(retriever: Retriever, settings: Settings, *, model=None):
         return {"action": "answer", "notice": notice}
 
     def escalate(state: SupervisorState) -> dict:
+        if state["grade"].rationale == "Evidence review unavailable.":
+            return {"action": "escalate", "notice": f"Policy review is unavailable. Please try again later. {_OFFER}"}
         return {"action": "escalate", "notice": _ESCALATE}
 
     def after_route(state: SupervisorState) -> Literal["search", "end"]:
