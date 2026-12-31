@@ -74,10 +74,14 @@ nearest neighbors, even for an unrelated question. Grade the evidence before
 answering. If a model or index is unavailable, the application can explicitly
 select `LocalRetriever()` for offline search.
 
+The optional **Reranked FAISS** mode ranks the top ten FAISS candidates using
+local lexical scores and returns three for grading. It uses the same index and
+requires no extra model download. See the [benchmark](retrieval-next.md).
+
 ## Checks
 
 ```sh
-uv run --extra retrieval python -m pytest tests/test_index.py -q
+uv run --locked --extra retrieval python -m pytest tests/test_index.py tests/test_rerank.py -q
 ```
 
 The tests exercise the real FAISS file format and LangChain stores with

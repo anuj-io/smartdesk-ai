@@ -63,9 +63,9 @@ For optional local FAISS search, install the retrieval extra with
 uv run --locked --extra retrieval python -m smartdesk.index build --allow-download
 ```
 
-The first embedding model download requires network access. Select FAISS in the
-sidebar after building the index. See [the source guide](sources.md) for local
-model options. Lexical search remains the default.
+The first embedding model download requires network access. Select **FAISS** or
+**Reranked FAISS** in the sidebar after building the index. Lexical search is
+the default. See [the source guide](sources.md) for local model options.
 
 ## Five-minute walkthrough
 
@@ -74,9 +74,10 @@ model options. Lexical search remains the default.
    with “How far in advance should I submit it?” to use the previous turn.
 3. Ask “Why is my monitor flickering?” The deliberate knowledge gap should
    produce an escalation offer. Choose **Prepare ticket**.
-4. Enter `alex@example.com`, a summary and a description. Check the department,
-   then choose **Review draft**. Choose **Edit**, change the description and
-   review it again. Choose **Cancel** and confirm no ticket was created.
+4. Enter `alex@example.com` and review the suggested summary and description.
+   Correct the details and department as needed, then choose **Review draft**.
+   Choose **Edit**, change the description and review it again. Choose
+   **Cancel** and confirm no ticket was created.
 5. Ask “Create an IT support ticket”. Complete and review the form, then choose
    **Approve**. Note the ticket number in the chat. Refresh the page and verify
    that the number remains and no duplicate was created.
@@ -86,11 +87,17 @@ model options. Lexical search remains the default.
 7. Choose **New conversation** to start a clean chat. Opening the old private
    conversation URL restores the earlier local history.
 
+Try “How do I request annual leave and configure VPN?” to see separate HR and
+IT answers in one turn. To flag a missed answer, expand **Didn't answer my
+question**, review the redacted text and choose **Save feedback**. The
+candidate is saved locally for evaluation review.
+
 ## Optional integrations
 
-Copy `.env.example` to `.env` if you need an OpenAI-compatible model. Configure
-`LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` for an endpoint supporting
-structured output. Without model configuration the deterministic router is used.
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY` to use Decision 2 and
+Flash-Lite. See the [model setup](../README.md#semantic-search-and-model-setup)
+for Gemini or a generic OpenAI-compatible endpoint. The deterministic router
+works without model configuration.
 
 For live tickets, configure `GITHUB_REPOSITORY` as a dedicated **private**
 repository in `owner/name` form and set `GITHUB_TOKEN` to a token with the

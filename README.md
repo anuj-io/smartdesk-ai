@@ -39,9 +39,10 @@ Environment variables override the file.
 
 | Setting | Use |
 | --- | --- |
-| `LLM_BASE_URL` | OpenAI-compatible endpoint supporting structured tool calls, e.g. `http://127.0.0.1:18081/v1`. Set this explicitly for local models. |
-| `LLM_MODEL` | Model ID served by the endpoint. |
-| `LLM_API_KEY` | Provider key. For the local example below, use `local`. Without the model and key the app uses offline rules. |
+| `GEMINI_API_KEY` | Gemini key shared by the Decisions and OpenAI-compatible APIs. |
+| `LLM_BASE_URL` | OpenAI-compatible endpoint supporting structured tool calls. Use `http://127.0.0.1:18081/v1` for the local example or `https://generativelanguage.googleapis.com/v1beta/openai/` for Gemini. |
+| `LLM_MODEL` | Model ID for a generic OpenAI-compatible endpoint. The Gemini integration selects its own models. |
+| `LLM_API_KEY` | Provider key or an alternative to `GEMINI_API_KEY` when the Gemini endpoint is configured. For the local example, use `local`. |
 | `GITHUB_REPOSITORY` | Dedicated private `owner/repo` with Issues enabled. Leave blank for local tickets. |
 | `GITHUB_TOKEN` | Token scoped to that repository with metadata read and Issues read/write permission. |
 | `SMARTDESK_SEARCH` | Initial search mode for new conversations, `Lexical`, `FAISS` or `Reranked FAISS`. |
@@ -70,6 +71,12 @@ An external model receives chat context and retrieved policy text. Use fictional
 employees. A conversation URL restores local state and email is only a demo
 identifier. A production deployment would need authenticated identities and
 access control.
+
+Keep `.env` local. GitHub Actions runs the offline test suite and scorecard.
+An Actions workflow that runs live evaluations can read `GEMINI_API_KEY`
+from a [repository secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets).
+For an interactive Streamlit deployment, set the key in the app host's secrets
+and use persistent storage if the SQLite database must survive restarts.
 
 ## Evaluation
 
@@ -117,17 +124,22 @@ recovery and the separate live integration check.
 
 ## Architecture
 
-The [supervisor](docs/routing.md) uses the conversation to choose an intent,
-searches up to three records within one domain, then checks whether they
-support an answer. Only retrieved source IDs can appear as citations.
+The [supervisor](docs/routing.md) uses recent conversation context to choose an
+intent. Each policy question retrieves up to three passages for grading.
+Reranked FAISS selects those three from ten candidates. Two independent IT and
+HR questions can run in parallel, with each branch limited to its own domain.
+Only retrieved source IDs can appear as citations.
 The ticket graph pauses before writes. A durable request ID allows a lost
 response to be reconciled without blindly repeating the GitHub POST.
 
 ```mermaid
 flowchart TD
     UI[Streamlit chat] --> S[LangGraph supervisor]
-    S --> IT[IT agent and IT FAISS index]
-    S --> HR[HR agent and HR FAISS index]
+    S -->|IT question| IT[IT retrieval and grading]
+    S -->|HR question| HR[HR retrieval and grading]
+    S -->|Independent IT and HR questions| P[Parallel branches]
+    P --> IT
+    P --> HR
     S -->|Create or track| T[Ticket agent]
     S -->|Unclear intent| Q[Ask for clarification]
     IT --> G{Grade retrieved evidence}
@@ -136,8 +148,8 @@ flowchart TD
     G -->|Ambiguous on first attempt| R[Rewrite once and search same domain]
     R --> G
     G -->|Irrelevant or retry exhausted| E[Offer escalation]
-    E -->|Accepted| T
-    T -->|Create| D[Collect details and preview]
+    E -->|Single domain and accepted| T
+    T -->|Create| D[Suggest editable details and preview]
     D --> H{Checkpoint and interrupt}
     H -->|Approve| W[Create private GitHub issue or local ticket]
     W --> B[Save ownership and snapshot in SQLite]

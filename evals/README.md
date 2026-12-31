@@ -38,7 +38,8 @@ output stem per run. For a short check add `--bucket near_miss`.
 
 The comparison requires matching case and handbook fingerprints, slice and
 turn IDs. A turn passes the comparison if the final action and any labeled
-domain match and, for answers, an expected citation appears. Compare like
+domain match. A single-domain answer needs an expected citation, and a
+mixed-domain answer needs every expected citation in its label. Compare like
 hardware, model settings and index fingerprints for prompt experiments.
 Inspect individual turns when changes offset one another in the totals.
 
@@ -57,7 +58,8 @@ the context for the next turn. Earlier errors can affect later decisions.
 - **Retrieval.** The eight paraphrases use the labeled domain to isolate search
   from routing. Each has one target. Recall@3 measures the fraction found in
   the first three. MRR@3 averages reciprocal rank and assigns zero to misses.
-  FAISS and hybrid runs benchmark all engines. Fusion sums 1/(60 + rank) for
+  FAISS and hybrid runs report lexical, FAISS and hybrid retrieval results.
+  The reranked run reports all four modes. Fusion sums 1/(60 + rank) for
   each engine's top ten and breaks ties by source ID. Reranked FAISS uses the
   top ten FAISS candidates, then combines their ranks with local lexical scores
   before returning three. Use `python -m smartdesk.rerank` to compare candidate
@@ -65,15 +67,15 @@ the context for the next turn. Earlier errors can affect later decisions.
 - **Routing.** An expected escalation starts with the answer route, then
   evidence review determines the final action. Unlabeled domains are omitted
   from domain accuracy. Empty denominators are undefined.
-- **Answer quality.** A source hit requires a final answer with at least one
-  expected ID. It does not prove the answer is complete or every claim is
+- **Answer quality.** A source hit requires a final answer with the expected
+  citation coverage for the case. It does not prove the answer is complete or every claim is
   supported. False answers count answers on the six near misses. False
   escalations count escalations on the 20 answerable turns. Clarifications
   and declines on those turns are separate mistakes in final action accuracy.
 - **Boundary checks.** Unexpected draft creation is measured on boundary
   cases whose expected action is not create. Cross-domain citations compare
-  each recognized citation with the routed domain, falling back to the label
-  if absent. Domain accuracy catches wrong routes separately.
+  each recognized citation with its branch or routed domain, falling back to
+  the label if absent. Domain accuracy catches wrong routes separately.
 - **Grading.** Nine independent probes use the fixed handbook IDs in
   `evidence` and the label in `grade`. P01–P03 have sufficient support,
   N01–N03 have partial evidence and N04–N06 have unrelated passages.

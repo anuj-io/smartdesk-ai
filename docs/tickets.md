@@ -22,6 +22,10 @@ If the draft has no domain, the service suggests HR for common HR terms and
 IT otherwise. Show the resulting pending draft and allow a correction before
 approval.
 
+The chat can suggest an editable summary and description from recent user
+messages. The ticket service still validates the finished draft, and only
+explicit approval can trigger creation.
+
 With an empty GitHub repository setting, tickets are simulated and persisted
 in SQLite and use `local://tickets/<number>` URLs. Configure a dedicated
 **private** repository and a token with
