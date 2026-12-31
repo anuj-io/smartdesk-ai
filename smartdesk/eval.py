@@ -170,8 +170,8 @@ class CountedModel:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", type=Path, default=DEFAULT_CASES)
-    parser.add_argument("--engine", choices=["lexical", "faiss", "hybrid"], default="lexical",
-                        help="End-to-end engine. faiss or hybrid also benchmarks all three retrievers.")
+    parser.add_argument("--engine", choices=["lexical", "faiss", "hybrid", "reranked"], default="lexical",
+                        help="End-to-end engine. Index-based modes also compare retrieval rankings.")
     parser.add_argument("--live", action="store_true", help="Send evaluation cases to the configured model")
     parser.add_argument("--output", type=Path, default=Path("evals/runs/latest"))
     parser.add_argument("--bucket", choices=["paraphrase", "near_miss", "chain", "boundary"])
@@ -202,6 +202,9 @@ def main(argv=None):
         if engines["faiss"]._records != records:
             parser.error("Handbook changed. Rebuild indexes before comparing retrieval.")
         engines["hybrid"] = Fusion(engines["lexical"], engines["faiss"])
+        if args.engine == "reranked":
+            from smartdesk.rerank import RerankedRetriever
+            engines["reranked"] = RerankedRetriever(engines["faiss"], engines["lexical"])
     retrieval = {name: retrieval_scores(cases, engine) for name, engine in engines.items()}
     graph = build_supervisor(engines[args.engine], settings, model=model)
     turns, probes = evaluate(cases, records, graph, model)

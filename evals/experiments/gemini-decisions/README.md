@@ -31,3 +31,28 @@ Flash-Lite handled four rewrites and five excerpt calls. One excerpt failed,
 so the app returned the complete cited policy. The other calls succeeded.
 
 [Full scorecard](gemini-faiss.md) · [Turn data](gemini-faiss.json)
+
+## Follow-up with reranking and chat guardrails
+
+FAISS returned both missed policies in its first ten candidates. Mixing
+the semantic rank with lexical scores raised recall@3 from 6/8 to 8/8 and
+MRR@3 from 0.750 to 0.833 on the same paraphrases. The small phrase glossary
+was developed on these cases. Evaluate unseen queries before generalizing.
+
+On the same 33-turn set, the reranked Gemini run raised expected-source hits
+from 18/20 to 19/20. P07.1 recovered HR-016. P05.1 found HR-001 but still
+escalated. The legacy B03.1 label expects clarification. Both updated runs
+answered it with one valid citation per department, as the mixed-domain
+evaluation requires. Counting that intended change as correct gives 32/33
+final actions for reranked Gemini. The scorecard itself keeps the old label.
+
+All six near misses escalated. There were no unexpected create decisions
+or cross-domain citations. Local median search took 6.63 ms, up from 5.85 ms.
+Live p95 turn time rose from 2.44 s to 4.87 s in the two observed runs.
+One rewrite and one optional excerpt failed in the reranked run and used
+existing fallbacks. The model timing comparison includes those calls.
+A later CLI-only correction affects candidate pools smaller than three.
+This experiment used the default pool of ten.
+
+[Plain FAISS after guardrails](faiss-with-guardrails.json) ·
+[Reranked scorecard](reranked-faiss.md) · [Search ranks](retrieval-ranks.json)

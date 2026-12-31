@@ -1,0 +1,308 @@
+{
+  "candidate_k": 10,
+  "paraphrases": 8,
+  "candidate_recall": {
+    "3": 0.75,
+    "10": 1.0,
+    "20": 1.0
+  },
+  "semantic_mrr_at_3": 0.75,
+  "reranked_mrr_at_3": 0.8333333333333334,
+  "semantic_recall_at_3": 0.75,
+  "reranked_recall_at_3": 1.0,
+  "paraphrases_by_case": [
+    {
+      "id": "P01.1",
+      "targets": [
+        "IT-001"
+      ],
+      "semantic_rank": 1,
+      "reranked_rank": 1,
+      "semantic_top3": [
+        "IT-001",
+        "IT-014",
+        "IT-006"
+      ],
+      "reranked_top3": [
+        "IT-001",
+        "IT-014",
+        "IT-006"
+      ],
+      "coverage": {
+        "3": 1.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    },
+    {
+      "id": "P02.1",
+      "targets": [
+        "IT-003"
+      ],
+      "semantic_rank": 1,
+      "reranked_rank": 3,
+      "semantic_top3": [
+        "IT-003",
+        "IT-002",
+        "IT-023"
+      ],
+      "reranked_top3": [
+        "IT-022",
+        "IT-015",
+        "IT-003"
+      ],
+      "coverage": {
+        "3": 1.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    },
+    {
+      "id": "P03.1",
+      "targets": [
+        "IT-006"
+      ],
+      "semantic_rank": 1,
+      "reranked_rank": 1,
+      "semantic_top3": [
+        "IT-006",
+        "IT-021",
+        "IT-002"
+      ],
+      "reranked_top3": [
+        "IT-006",
+        "IT-021",
+        "IT-011"
+      ],
+      "coverage": {
+        "3": 1.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    },
+    {
+      "id": "P04.1",
+      "targets": [
+        "IT-013"
+      ],
+      "semantic_rank": 1,
+      "reranked_rank": 1,
+      "semantic_top3": [
+        "IT-013",
+        "IT-010",
+        "IT-003"
+      ],
+      "reranked_top3": [
+        "IT-013",
+        "IT-010",
+        "IT-003"
+      ],
+      "coverage": {
+        "3": 1.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    },
+    {
+      "id": "P05.1",
+      "targets": [
+        "HR-001"
+      ],
+      "semantic_rank": 7,
+      "reranked_rank": 3,
+      "semantic_top3": [
+        "HR-020",
+        "HR-002",
+        "HR-029"
+      ],
+      "reranked_top3": [
+        "HR-029",
+        "HR-002",
+        "HR-001"
+      ],
+      "coverage": {
+        "3": 0.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    },
+    {
+      "id": "P06.1",
+      "targets": [
+        "HR-008"
+      ],
+      "semantic_rank": 1,
+      "reranked_rank": 1,
+      "semantic_top3": [
+        "HR-008",
+        "HR-001",
+        "HR-029"
+      ],
+      "reranked_top3": [
+        "HR-008",
+        "HR-001",
+        "HR-029"
+      ],
+      "coverage": {
+        "3": 1.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    },
+    {
+      "id": "P07.1",
+      "targets": [
+        "HR-016"
+      ],
+      "semantic_rank": 4,
+      "reranked_rank": 1,
+      "semantic_top3": [
+        "HR-005",
+        "HR-007",
+        "HR-004"
+      ],
+      "reranked_top3": [
+        "HR-016",
+        "HR-004",
+        "HR-005"
+      ],
+      "coverage": {
+        "3": 0.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    },
+    {
+      "id": "P08.1",
+      "targets": [
+        "HR-023"
+      ],
+      "semantic_rank": 1,
+      "reranked_rank": 1,
+      "semantic_top3": [
+        "HR-023",
+        "HR-022",
+        "HR-007"
+      ],
+      "reranked_top3": [
+        "HR-023",
+        "HR-022",
+        "HR-007"
+      ],
+      "coverage": {
+        "3": 1.0,
+        "10": 1.0,
+        "20": 1.0
+      }
+    }
+  ],
+  "near_misses": [
+    {
+      "id": "N01.1",
+      "semantic_top3": [
+        "HR-002",
+        "HR-029",
+        "HR-020"
+      ],
+      "reranked_top3": [
+        "HR-002",
+        "HR-001",
+        "HR-029"
+      ],
+      "fixed_probe_evidence": [
+        "HR-002",
+        "HR-001"
+      ]
+    },
+    {
+      "id": "N02.1",
+      "semantic_top3": [
+        "IT-003",
+        "IT-002",
+        "IT-017"
+      ],
+      "reranked_top3": [
+        "IT-003",
+        "IT-002",
+        "IT-023"
+      ],
+      "fixed_probe_evidence": [
+        "IT-003"
+      ]
+    },
+    {
+      "id": "N03.1",
+      "semantic_top3": [
+        "HR-007",
+        "HR-004",
+        "HR-006"
+      ],
+      "reranked_top3": [
+        "HR-007",
+        "HR-004",
+        "HR-006"
+      ],
+      "fixed_probe_evidence": [
+        "HR-007"
+      ]
+    },
+    {
+      "id": "N04.1",
+      "semantic_top3": [
+        "IT-011",
+        "IT-012",
+        "IT-010"
+      ],
+      "reranked_top3": [
+        "IT-011",
+        "IT-006",
+        "IT-012"
+      ],
+      "fixed_probe_evidence": [
+        "IT-001"
+      ]
+    },
+    {
+      "id": "N05.1",
+      "semantic_top3": [
+        "HR-009",
+        "HR-008",
+        "HR-011"
+      ],
+      "reranked_top3": [
+        "HR-009",
+        "HR-001",
+        "HR-008"
+      ],
+      "fixed_probe_evidence": [
+        "HR-005"
+      ]
+    },
+    {
+      "id": "N06.1",
+      "semantic_top3": [
+        "HR-021",
+        "HR-005",
+        "HR-001"
+      ],
+      "reranked_top3": [
+        "HR-021",
+        "HR-016",
+        "HR-005"
+      ],
+      "fixed_probe_evidence": [
+        "HR-024"
+      ]
+    }
+  ],
+  "timings": {
+    "semantic": {
+      "searches": 42,
+      "median_ms": 5.849958
+    },
+    "reranked": {
+      "searches": 42,
+      "median_ms": 6.627938
+    }
+  }
+}

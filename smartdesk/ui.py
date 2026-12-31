@@ -18,12 +18,16 @@ from smartdesk.state import Domain, Settings, TicketDraft
 from smartdesk.storage import DEFAULT_DATABASE
 
 
+_SEARCH_MODES = ["Lexical", "FAISS", "Reranked FAISS"]
+
+
 def database_path() -> Path:
     """Keep local conversation state alongside ticket checkpoints."""
     return Path(os.environ.get("SMARTDESK_DB_PATH", str(DEFAULT_DATABASE)))
 
 
 def empty_conversation() -> dict:
+    search = os.getenv("SMARTDESK_SEARCH", "Lexical")
     return {
         "messages": [],
         "email": "",
@@ -32,7 +36,7 @@ def empty_conversation() -> dict:
         "selected": None,
         "tickets": [],
         "feedback": None,
-        "retriever": "FAISS" if os.getenv("SMARTDESK_SEARCH") == "FAISS" else "Lexical",
+        "retriever": search if search in _SEARCH_MODES else "Lexical",
     }
 
 
@@ -101,12 +105,16 @@ def draft_from_dict(values: dict) -> TicketDraft:
     )
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def make_retriever(kind: str):
     if kind == "FAISS":
         from smartdesk.index import load_index
 
         return load_index()
+    if kind == "Reranked FAISS":
+        from smartdesk.rerank import RerankedRetriever
+
+        return RerankedRetriever(make_retriever("FAISS"), make_retriever("Lexical"))
     from smartdesk.index import LocalRetriever
 
     return LocalRetriever()
@@ -118,7 +126,7 @@ def route_message(messages: list[dict], kind: str) -> dict:
     try:
         retriever = make_retriever(kind)
     except Exception:
-        if kind == "FAISS":
+        if kind in {"FAISS", "Reranked FAISS"}:
             raise RetrievalUnavailable from None
         raise
     graph = build_supervisor(retriever, Settings.from_env())
@@ -272,10 +280,10 @@ def render_app() -> None:
             st.query_params["conversation"] = new_id
             st.rerun()
         kind = st.selectbox(
-            "Knowledge search", ["Lexical", "FAISS"],
-            index=0 if state["retriever"] == "Lexical" else 1,
+            "Knowledge search", _SEARCH_MODES,
+            index=_SEARCH_MODES.index(state["retriever"]),
             key=f"retriever_{conversation_id}",
-            help="Lexical works offline. FAISS requires a locally built index.",
+            help="FAISS modes need a local index. Reranked FAISS reorders ten candidates before evidence review.",
         )
         if kind != state["retriever"]:
             state["retriever"] = kind

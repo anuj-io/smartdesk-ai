@@ -16,6 +16,7 @@ uv run --locked python -m smartdesk.eval --output evals/runs/lexical
 uv run --locked --extra retrieval python -m smartdesk.index build --allow-download
 uv run --locked --extra retrieval python -m smartdesk.eval --engine faiss --output evals/runs/faiss
 uv run --locked --extra retrieval python -m smartdesk.eval --engine hybrid --output evals/runs/hybrid
+uv run --locked --extra retrieval python -m smartdesk.eval --engine reranked --output evals/runs/reranked
 ```
 
 For a live run, use the [model setup](../README.md#semantic-search-and-model-setup)
@@ -57,7 +58,10 @@ the context for the next turn. Earlier errors can affect later decisions.
   from routing. Each has one target. Recall@3 measures the fraction found in
   the first three. MRR@3 averages reciprocal rank and assigns zero to misses.
   FAISS and hybrid runs benchmark all engines. Fusion sums 1/(60 + rank) for
-  each engine's top ten and breaks ties by source ID. It is experimental.
+  each engine's top ten and breaks ties by source ID. Reranked FAISS uses the
+  top ten FAISS candidates, then combines their ranks with local lexical scores
+  before returning three. Use `python -m smartdesk.rerank` to compare candidate
+  coverage and warm search latency.
 - **Routing.** An expected escalation starts with the answer route, then
   evidence review determines the final action. Unlabeled domains are omitted
   from domain accuracy. Empty denominators are undefined.

@@ -77,6 +77,22 @@ def test_lexical_isolation_limits_and_gap():
         retriever.search("VPN", "UNKNOWN")
 
 
+def test_lexical_scores_match_search_and_stay_in_domain():
+    retriever = LocalRetriever()
+    for domain in Domain:
+        scores = retriever.scores("leave portal request", domain)
+        records = {record.id: record for record in retriever.records}
+        assert scores and all(score > 0 for score in scores.values())
+        assert all(records[key].domain == domain for key in scores)
+        expected = sorted(scores, key=lambda key: (-scores[key], key))
+        assert [record.id for record in retriever.search(
+            "leave portal request", domain, limit=100
+        )] == expected
+    assert retriever.scores("", Domain.IT) == {}
+    with pytest.raises(ValueError):
+        retriever.scores("leave", "UNKNOWN")
+
+
 def test_reject_duplicate_and_wrong_domain(tmp_path):
     records = load_records()
     row = records[0]
@@ -119,6 +135,21 @@ def test_faiss_roundtrip_and_domain_isolation(indexed):
     assert len(retriever.search("VPN", Domain.HR, limit=1)) == 1
     assert retriever.search(" ", Domain.IT) == []
     assert retriever.search("VPN", Domain.IT, limit=0) == []
+
+
+def test_reranking_is_opt_in_and_keeps_faiss_domain_boundary(indexed):
+    from smartdesk.rerank import RerankedRetriever
+
+    path, embeddings = indexed
+    semantic = load_index(path, embeddings=embeddings)
+    original = semantic.search("VPN setup", Domain.IT)
+    reranked = RerankedRetriever(semantic, candidate_k=10)
+    hits = reranked.search("VPN setup", Domain.IT)
+    assert hits and all(record.domain == Domain.IT for record in hits)
+    assert {record.id for record in hits} <= {
+        record.id for record in semantic.search("VPN setup", Domain.IT, limit=10)
+    }
+    assert semantic.search("VPN setup", Domain.IT) == original
 
 
 def test_faiss_rejects_model_mismatch_and_corrupt_metadata(indexed):

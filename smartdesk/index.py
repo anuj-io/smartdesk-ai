@@ -116,15 +116,16 @@ class LocalRetriever:
                 sum(sum(terms.values()) for _, terms in rows) / len(rows) if rows else 1
             )
 
-    def search(self, query: str, domain: Domain, *, limit: int = 3) -> list[KnowledgeRecord]:
+    def scores(self, query: str, domain: Domain) -> dict[str, float]:
+        """Return positive BM25-style scores for records in the requested domain."""
         domain = Domain(domain)
-        terms = set(_tokens(query))
-        if limit <= 0 or not terms:
-            return []
+        terms = sorted(set(_tokens(query)))
+        if not terms:
+            return {}
         rows = self._terms[domain]
         frequencies = self._frequencies[domain]
         average = self._average_lengths[domain] or 1
-        ranked = []
+        scores = {}
         for record, counts in rows:
             length = sum(counts.values())
             score = 0.0
@@ -134,9 +135,19 @@ class LocalRetriever:
                     inverse = math.log1p((len(rows) - frequencies[term] + 0.5) / (frequencies[term] + 0.5))
                     score += inverse * count * 2.2 / (count + 1.2 * (0.25 + 0.75 * length / average))
             if score > 0:
-                ranked.append((score, record))
-        ranked.sort(key=lambda item: (-item[0], item[1].id))
-        return [record for _, record in ranked[:limit]]
+                scores[record.id] = score
+        return scores
+
+    def search(self, query: str, domain: Domain, *, limit: int = 3) -> list[KnowledgeRecord]:
+        domain = Domain(domain)
+        if limit <= 0:
+            return []
+        scores = self.scores(query, domain)
+        ranked = sorted(
+            (record for record, _ in self._terms[domain] if record.id in scores),
+            key=lambda record: (-scores[record.id], record.id),
+        )
+        return ranked[:limit]
 
 
 def _local_embeddings(model_name: str, allow_download: bool) -> Embeddings:

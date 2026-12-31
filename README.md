@@ -29,7 +29,7 @@ uv run --locked --extra retrieval python -m smartdesk.index build --allow-downlo
 uv run --locked --extra retrieval streamlit run app.py
 ```
 
-Choose **FAISS** in the sidebar. The first build downloads all-MiniLM-L6-v2.
+Choose **FAISS** or **Reranked FAISS** in the sidebar. The first build downloads all-MiniLM-L6-v2.
 Rebuild after changing [the handbook](data/README.md) and restart Streamlit to
 refresh the cached index. Each procedure stays in one record. Index files and
 model weights are local and excluded from the repository.
@@ -44,7 +44,7 @@ Environment variables override the file.
 | `LLM_API_KEY` | Provider key. For the local example below, use `local`. Without the model and key the app uses offline rules. |
 | `GITHUB_REPOSITORY` | Dedicated private `owner/repo` with Issues enabled. Leave blank for local tickets. |
 | `GITHUB_TOKEN` | Token scoped to that repository with metadata read and Issues read/write permission. |
-| `SMARTDESK_SEARCH` | Initial search mode for new conversations, `Lexical` or `FAISS`. |
+| `SMARTDESK_SEARCH` | Initial search mode for new conversations, `Lexical`, `FAISS` or `Reranked FAISS`. |
 | `SMARTDESK_DB_PATH` | SQLite location, default `data/smartdesk.sqlite`. |
 
 To use Gemini, set `GEMINI_API_KEY` in `.env` and leave the generic model
@@ -84,7 +84,9 @@ uv run --locked python -m smartdesk.eval
 
 Read the [first evaluation findings](evals/baseline/README.md) and compare the [lexical](evals/baseline/offline-lexical.md),
 [FAISS](evals/baseline/offline-faiss.md) and
-[experimental hybrid](evals/baseline/offline-hybrid.md) scores.
+[experimental hybrid](evals/baseline/offline-hybrid.md) scores. See the
+[Gemini comparison and reranking experiment](evals/experiments/gemini-decisions/README.md)
+for the later live results.
 
 The chat accepts up to 2,000 characters per message and 10 requests per minute
 per conversation. The model sees up to 12 recent messages. The full conversation
