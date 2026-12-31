@@ -1,14 +1,89 @@
 # SmartDesk AI
-**Anuj Upadhyay · Interview Kickstart · Applied Agentic AI for Software Engineers**
 
-Milestone 1 is complete. The Streamlit chat runs locally and returns a placeholder while routing and retrieval are under development. See [setup instructions](docs/skeleton.md) and [agent handoffs](changelog/). Check off each milestone only after its tests pass.
+Ask an IT or HR question, review the cited policy, or prepare and track a support
+ticket in the same Streamlit chat. Each ticket requires explicit approval.
+The demo uses a fictional handbook with 23 IT and 29 HR policies.
 
-## Goal
-Build a Streamlit helpdesk where an employee can ask an IT or HR question, review and approve a support ticket when the answer is missing, and later check progress in the same chat. A policy answer should cite its source. A ticket should always require an explicit decision.
+[Annotated demo](docs/demo.md) · [Knowledge sources](docs/sources.md) · [Ticket recovery](docs/tickets.md) · [Agent handoffs](changelog/)
 
-[Official project brief and rubric](https://docs.google.com/document/d/1IIp2BJ-nfgooKXjdXtOQvvdU9ClUUDrB/edit) · [Submission instructions](https://uplevel.interviewkickstart.com/resource/instruction-2101849-22963)
+## Run locally
 
-## Proposed architecture
+Install [uv](https://docs.astral.sh/uv/) and run these commands in the project root.
+
+```sh
+uv python install 3.12
+uv sync --locked
+uv run --locked streamlit run app.py
+```
+
+Open [localhost:8501](http://localhost:8501). Try “How do I request annual leave?”
+and “How far in advance?” The default app uses lexical search and saves approved
+tickets in local SQLite. No credentials are needed. Ask about a flickering monitor
+to see what happens when the handbook has no answer.
+
+## Semantic search and model setup
+
+```sh
+uv sync --locked --extra retrieval
+uv run --locked --extra retrieval python -m smartdesk.index build --allow-download
+uv run --locked --extra retrieval streamlit run app.py
+```
+
+Choose **FAISS** in the sidebar. The first build downloads all-MiniLM-L6-v2.
+Rebuild after changing [the handbook](data/README.md) and restart Streamlit to
+refresh the cached index. Each procedure stays in one record. Index files and
+model weights are local and excluded from the repository.
+
+For integration settings, copy `.env.example` to `.env` and restart the app.
+Environment variables override the file.
+
+| Setting | Use |
+| --- | --- |
+| `LLM_BASE_URL` | OpenAI-compatible endpoint supporting structured tool calls, e.g. `http://127.0.0.1:18081/v1`. Set this explicitly for local models. |
+| `LLM_MODEL` | Model ID served by the endpoint. |
+| `LLM_API_KEY` | Provider key. For the local example below, use `local`. Without the model and key the app uses offline rules. |
+| `GITHUB_REPOSITORY` | Dedicated private `owner/repo` with Issues enabled. Leave blank for local tickets. |
+| `GITHUB_TOKEN` | Token scoped to that repository with metadata read and Issues read/write permission. |
+| `SMARTDESK_SEARCH` | Initial search mode for new conversations, `Lexical` or `FAISS`. |
+| `SMARTDESK_DB_PATH` | SQLite location, default `data/smartdesk.sqlite`. |
+
+The local demo was tested on an Apple Silicon Mac with 16 GB RAM using
+[Qwen3-4B-Instruct-2507 Q4_K_M](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF)
+and llama.cpp. Run this in another terminal with the downloaded GGUF file.
+Set the base URL above and use `smartdesk-local` as the model ID.
+
+```sh
+llama-server -m /path/to/Qwen3-4B-Instruct-2507-Q4_K_M.gguf --host 127.0.0.1 --port 18081 -c 8192 -np 1 -a smartdesk-local
+```
+
+An external model receives chat context and retrieved policy text. Use fictional
+employees. A conversation URL restores local state and email is only a demo
+identifier. A production deployment would need authenticated identities and
+access control.
+
+## Storage and checks
+
+SQLite stores checkpoints, employee mappings, drafts and ticket snapshots. A
+successful approval writes a full SQL export beside the database. Reading a
+changed GitHub ticket updates its snapshot and export. See [backup and restore](docs/tickets.md#sqlite-backup-and-restore)
+for the restore procedure. GitHub status is fetched on demand.
+
+```sh
+uv run --locked --extra retrieval python -m pytest -q
+uv run --locked python -m smartdesk.backup --output backups/manual.sql
+```
+
+Run the backup command after the database exists. Tests use isolated temporary
+databases and mocked network responses. The [demo guide](docs/demo.md) covers
+recovery and the separate live integration check.
+
+## Architecture
+
+The [supervisor](docs/routing.md) uses the conversation to choose an intent,
+searches up to three records within one domain, then checks whether they
+support an answer. Only retrieved source IDs can appear as citations.
+The ticket graph pauses before writes. A durable request ID allows a lost
+response to be reconciled without blindly repeating the GitHub POST.
 
 ```mermaid
 flowchart TD
@@ -26,41 +101,28 @@ flowchart TD
     E -->|Accepted| T
     T -->|Create| D[Collect details and preview]
     D --> H{Checkpoint and interrupt}
-    H -->|Approve| W[Create GitHub issue and return link]
+    H -->|Approve| W[Create private GitHub issue or local ticket]
+    W --> B[Save ownership and snapshot in SQLite]
+    B --> X[Export private SQL backup]
     H -->|Edit| D
     H -->|Cancel| C[Discard draft]
-    T -->|Track| L[Find linked issues and fetch updates]
+    T -->|Track| L[Check owner and fetch status]
+    L -->|Changed| B
 ```
 
-Use Python 3.12, LangGraph with SqliteSaver, LangChain, Sentence Transformers, FAISS, an OpenAI-compatible model supporting structured output, GitHub Issues, Streamlit and pytest. Run locally. Model calls and GitHub operations may require network access.
+## Implementation status
 
-## Implementation milestones
+- [x] **1.** Python 3.12 environment, package and credential-free fixtures
+- [x] **2.** Reviewed fictional IT and HR handbook
+- [x] **3.** Lexical search and separate FAISS indexes
+- [x] **4.** Contextual supervisor, evidence grading, citations and bounded retry
+- [x] **5.** Approval, editing, cancellation and duplicate prevention
+- [x] **6.** Employee-scoped tracking and SQL backup
+- [x] **7.** Streamlit conversation recovery and failure handling
+- [x] **8.** Demo screenshots, documentation and clean-clone validation
 
-- [x] **1. Establish the project skeleton.** Add pyproject.toml, app.py, smartdesk/ modules for state, supervisor, retrieval, grading, tickets and storage, plus data/, tests/ and docs/. Add .env.example for LLM_BASE_URL, LLM_MODEL, LLM_API_KEY, GITHUB_TOKEN and GITHUB_REPOSITORY. Ignore secrets, SQLite files, virtual environments and generated indices. Provide a test fixture that runs without credentials.
-- [x] **2. Build the knowledge base.** Target 40 reviewed entries, 20 IT and 20 HR, meeting the brief's 30-entry minimum. Investigate [HR policies](https://huggingface.co/datasets/strova-ai/hr-policies-qa-dataset) and [IT tickets](https://huggingface.co/datasets/Console-AI/IT-helpdesk-synthetic-tickets). Verify availability, useful answers and redistribution terms before inclusion. The IT candidate contains synthetic examples. Remove personal data, duplicates and conflicting policies. Include onboarding and payroll. Keep a deliberate gap such as monitor flickering.
-- [x] **3. Index and retrieve.** Store each self-contained Q&A as one JSONL record with id, domain, topic, question, answer and source. Keep procedures intact. Use LangChain to embed records locally and build separate FAISS indices. Return the top three matches with stable source IDs. Test paraphrases and domain isolation.
-- [x] **4. Implement the supervisor and corrective retrieval.** Route by intent and conversation history. Clarify ambiguous intent and politely decline unrelated questions. Have each specialist grade whether the retrieved passages support an answer. Require a structured verdict of relevant, ambiguous or irrelevant. Rewrite only once per question, preserving the original intent. Cite only retrieved passages. Offer escalation if evidence remains insufficient. Never create an issue from a grader decision.
-- [x] **5. Gate ticket creation.** Collect employee email, summary and detailed description. Infer IT or HR and allow corrections. Show the complete draft. Use LangGraph interrupt() with SqliteSaver and a distinct thread ID per conversation. Resume with the user's decision. Put create_issue in a separate node reachable only after approval. Invalidate approval after edits. Prevent duplicate writes on Streamlit reruns and reconcile uncertain API outcomes before retrying.
-- [x] **6. Track tickets.** Map normalized email to an opaque employee ID in SQLite. Apply an employee_id:<opaque-id> label and save returned issue numbers locally. Fetch live status, labels and latest comments from a dedicated private GitHub repository. Handle zero, one and multiple matches. Let the employee select a result and check ownership before showing details. Use fictional demo identities. Email alone is insufficient for production authentication.
-- [x] **7. Connect Streamlit and test recovery.** Preserve chat history, email, pending draft and selected ticket across turns. Support a fresh conversation. Handle malformed model output, timeouts and unavailable APIs with bounded retries for reads and clear failure messages. Keep secrets out of logs.
-- [ ] **8. Package the demonstration.** Document installation, index creation, environment variables, run commands and troubleshooting. Include permitted knowledge-base files, source attribution, the final architecture diagram and annotated screenshots or a 3–5 minute recording. Test from a clean clone before downloading the repository ZIP for submission.
+This is an AI-assisted reference implementation. See [the handoff log](changelog/)
+for implementation history and the test scope of each increment.
 
-## Acceptance tests
-
-| Scenario | Passing result |
-|---|---|
-| Ask about leave, then ask a follow-up | HR agent uses context and cites the correct policy |
-| Ask how to configure VPN | IT agent retrieves only IT sources |
-| Force ambiguous evidence twice | Exactly two searches and one rewrite, then an escalation offer |
-| Ask about the deliberate knowledge gap | No invented fix and no automatic write |
-| Pause, restart, edit, then cancel | Draft resumes correctly and GitHub receives zero writes |
-| Approve and refresh the page | One issue exists and the chat shows its number and link |
-| Check tickets for different demo users | Correct isolation, selection, status and latest comment |
-| Simulate GitHub or model failure | Clear recovery message without false success |
-
-Use pytest with mocked model and API responses for repeatable checks. Separately verify creation and lookup against a private test repository before claiming live integration.
-
-## Rubric and handoff
-The 100 marks cover knowledge base and retrieval (25), ticket creation (20), status checks (15), orchestration (15), code and documentation (15), and robustness (10). Prioritize those behaviors before optional features. The course requires individual authorship. Review the course rules before using generated code or documentation in the submission.
-
-SmartDesk AI is option 5. The other [available capstones](https://drive.google.com/drive/folders/19UxrqfK7m6jjyvrnTpNL4D7v4uNC9DLX) are Finnie, ContentBlitz, Call Center Intelligence System and Multi-Agent AI Customer Support.
+The [original project plan](https://github.com/anuj-io/smartdesk-ai/blob/07de9bd/README.md)
+records the initial acceptance scenarios and course references.

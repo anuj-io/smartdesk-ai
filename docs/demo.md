@@ -1,5 +1,43 @@
 # SmartDesk demo
 
+These screenshots show the local model with FAISS and the SQLite ticket backend.
+The separate GitHub check used a dedicated private repository.
+
+### 1. Read a cited answer
+
+The VPN procedure comes from IT-001. The sidebar shows which search and
+ticket backends are active.
+
+![VPN answer and its source](screenshots/policy.png)
+
+### 2. Review before writing
+
+This preview survived a page reload. Check the employee, department, summary
+and description. **Edit** requires another review. **Cancel** discards the draft.
+
+![Pending ticket and decision buttons](screenshots/approval.png)
+
+### 3. Approve once
+
+The chat shows the ticket number after approval. Refreshing the page retained
+the same receipt. A GitHub ticket also includes its external link.
+
+![Confirmation after approval and refresh](screenshots/created.png)
+
+### 4. Check progress
+
+A fresh conversation can find the saved ticket by demo email. Choose a result
+and use **View status** to see its state and any latest comment.
+
+![Status from a second conversation](screenshots/status.png)
+
+### Separate private GitHub check
+
+One approved fictional IT issue was created, read back with its latest comment
+and closed. A second demo identity could neither list nor open it. The restored
+SQL export showed the closed state. Repeating a live check requires a new
+explicit ticket approval. The public project repository is never a ticket destination.
+
 ## Start locally
 
 Use Python 3.12 and uv from the repository root.
