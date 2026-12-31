@@ -1,0 +1,16 @@
+# Deny everything except the runtime source and locked dependency inputs.
+*
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!app.py
+!smartdesk/
+smartdesk/*
+!smartdesk/*.py
+!data/
+data/*
+!data/it.jsonl
+!data/hr.jsonl
+!.streamlit/
+.streamlit/*
+!.streamlit/config.toml

@@ -176,3 +176,19 @@ for implementation history and the test scope of each increment.
 
 The [original project plan](https://github.com/anuj-io/smartdesk-ai/blob/07de9bd/README.md)
 records the initial acceptance scenarios and course references.
+
+## Private container demo
+
+Build with `docker build -t smartdesk:ci .` and run
+`bash scripts/container-smoke.sh` to check health, recreation, fictional
+ticket ownership and SQL restore in a disposable volume. To keep demo data
+between runs, use a separate named volume.
+
+```sh
+docker run --rm -p 127.0.0.1:8501:8501 -v smartdesk-state:/state smartdesk:ci
+```
+
+Open http://127.0.0.1:8501 locally. The image defaults to offline lexical
+search. Keep the port private and use fictional data only. The rolling SQL
+export lives alongside SQLite in /state. A volume alone cannot protect
+against host loss.
