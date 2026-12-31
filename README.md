@@ -61,6 +61,21 @@ employees. A conversation URL restores local state and email is only a demo
 identifier. A production deployment would need authenticated identities and
 access control.
 
+## Evaluation
+
+The [evaluation guide](evals/README.md) explains how to measure retrieval,
+routing, citations, retries and latency across 33 turns. Run the following
+command for an offline scorecard. GitHub Actions also includes it in the job
+summary. Live model calls require an explicit `--live` flag.
+
+```sh
+uv run --locked python -m smartdesk.eval
+```
+
+Compare the [lexical](evals/baseline/offline-lexical.md),
+[FAISS](evals/baseline/offline-faiss.md) and
+[experimental hybrid](evals/baseline/offline-hybrid.md) scores.
+
 ## Storage and checks
 
 SQLite stores checkpoints, employee mappings, drafts and ticket snapshots. A
