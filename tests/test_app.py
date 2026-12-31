@@ -213,3 +213,37 @@ def test_quick_start_and_selected_ticket_survive_return(ui_env):
     ticket_select = next(item for item in app.selectbox if item.label == "Ticket")
     assert ticket_select.value == 2
     assert not app.exception
+
+
+def test_feedback_requires_review_and_saves_redacted_candidate(ui_env, tmp_path, monkeypatch):
+    import json
+    from smartdesk import feedback
+
+    path = tmp_path / "candidates.jsonl"
+    monkeypatch.setattr(feedback, "CANDIDATES_PATH", path)
+    app = start_app()
+    send(app, "VPN stopped working. Contact me at alex@example.com.")
+    assert not path.exists()
+    assert "alex@example.com" not in text_area(app, "Question").value
+    button(app, "Save feedback").click().run()
+    assert not app.exception
+    assert json.loads(path.read_text()) == {
+        "question": "VPN stopped working. Contact me at [REDACTED_EMAIL].",
+        "response": "How can I help?",
+        "feedback": "did_not_answer",
+    }
+
+
+def test_chat_limit_applies_before_router_and_survives_refresh(ui_env, monkeypatch):
+    from smartdesk import input_limits
+
+    monkeypatch.setattr(input_limits, "MAX_REQUESTS_PER_MINUTE", 1)
+    app = start_app()
+    send(app, "policy")
+    url_id = app.query_params["conversation"]
+    fresh = AppTest.from_file(APP, default_timeout=15)
+    fresh.query_params["conversation"] = url_id
+    fresh.run()
+    send(fresh, "policy")
+    assert any("chat limit" in item.value for item in fresh.warning)
+    assert [item.name for item in fresh.chat_message] == ["user", "assistant"]

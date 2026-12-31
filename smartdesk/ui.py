@@ -11,6 +11,8 @@ import sqlite3
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
+from smartdesk.draft_context import suggest_draft
+from smartdesk.input_limits import MAX_CHAT_CHARS, bounded_history, reserve_request
 from smartdesk.model import has_configured_model
 from smartdesk.state import Domain, Settings, TicketDraft
 from smartdesk.storage import DEFAULT_DATABASE
@@ -29,6 +31,7 @@ def empty_conversation() -> dict:
         "draft": {},
         "selected": None,
         "tickets": [],
+        "feedback": None,
         "retriever": "FAISS" if os.getenv("SMARTDESK_SEARCH") == "FAISS" else "Lexical",
     }
 
@@ -147,35 +150,59 @@ def add_notice(state: dict, message: str) -> None:
 
 def handle_message(state: dict, prompt: str) -> None:
     """Route one new message. No ticket is created by routing."""
+    state["feedback"] = None
     state["messages"].append({"role": "user", "content": prompt})
     try:
-        result = route_message(state["messages"], state["retriever"])
+        result = route_message(bounded_history(state["messages"]), state["retriever"])
         notice = result.get("notice") or "Could you clarify your request?"
         action = result.get("action", "clarify")
         add_notice(state, str(notice))
-        if action == "create":
-            domain = result.get("domain")
-            state["draft"] = {
-                "employee_email": state["email"],
-                "summary": "",
-                "description": "",
-                "domain": str(domain) if domain in (Domain.IT, Domain.HR) else "IT",
-            }
-            state["mode"] = "compose"
+        if action in ("answer", "escalate", "clarify", "decline"):
+            state["feedback"] = {"question_index": len(state["messages"]) - 2, "saved": False}
+        domain = result.get("domain")
+        if action == "create" or (action == "escalate" and domain in (Domain.IT, Domain.HR)):
+            state["draft"] = asdict(suggest_draft(
+                bounded_history(state["messages"]),
+                email=state["email"], domain=Domain(domain) if domain else None,
+            ))
+            state["mode"] = "compose" if action == "create" else "offer"
         elif action == "track":
             state["mode"] = "track"
-        elif action == "escalate":
-            state["draft"] = {
-                "employee_email": state["email"],
-                "summary": "",
-                "description": prompt,
-                "domain": str(result.get("domain") or "IT"),
-            }
-            state["mode"] = "offer"
     except RetrievalUnavailable:
         add_notice(state, "FAISS could not be loaded. Build the local index or switch to Lexical in the sidebar.")
     except Exception:
         add_notice(state, "I couldn’t process that request. Please try again.")
+
+
+def render_feedback(state: dict, conversation_id: str, path: Path) -> None:
+    import streamlit as st
+    from smartdesk.feedback import CANDIDATES_PATH, feedback_text, record_candidate
+
+    feedback = state.get("feedback")
+    if not feedback:
+        return
+    if feedback["saved"]:
+        st.caption("Feedback saved for review.")
+        return
+    index = feedback["question_index"]
+    messages = state["messages"]
+    with st.expander("Didn't answer my question"):
+        st.caption("Review the redacted text before saving it as a local evaluation candidate.")
+        with st.form(f"feedback_{conversation_id}_{index}"):
+            question = st.text_area("Question", value=feedback_text(messages[index]["content"]),
+                                    max_chars=MAX_CHAT_CHARS)
+            response = st.text_area("Answer", value=feedback_text(messages[index + 1]["content"], 2 * MAX_CHAT_CHARS),
+                                    max_chars=2 * MAX_CHAT_CHARS)
+            send = st.form_submit_button("Save feedback")
+        if send:
+            try:
+                record_candidate(CANDIDATES_PATH, question, response)
+            except (OSError, ValueError):
+                st.error("Feedback could not be saved. Check the question and try again.")
+                return
+            feedback["saved"] = True
+            save_conversation(path, conversation_id, state)
+            st.rerun()
 
 
 def safe_url(value: object) -> str | None:
@@ -214,6 +241,23 @@ def render_app() -> None:
     def save_and_rerun() -> None:
         save_conversation(path, conversation_id, state)
         st.rerun()
+
+    def submit_chat(prompt: str) -> None:
+        if not prompt.strip():
+            return
+        if len(prompt) > MAX_CHAT_CHARS:
+            st.warning(f"Keep each message under {MAX_CHAT_CHARS + 1:,} characters.")
+            return
+        try:
+            admitted = reserve_request(path, conversation_id)
+        except sqlite3.Error:
+            st.error("Chat is temporarily unavailable. Try again.")
+            return
+        if not admitted:
+            st.warning("This conversation has reached its chat limit. Try again in a minute.")
+            return
+        handle_message(state, prompt)
+        save_and_rerun()
 
     st.title("SmartDesk AI")
     st.caption("IT and HR helpdesk · Policy answers, support tickets and updates")
@@ -262,11 +306,12 @@ def render_app() -> None:
         for offset in (0, 2):
             for column, (label, question) in zip(st.columns(2), examples[offset:offset + 2]):
                 if column.button(label, key=f"example_{label}", use_container_width=True):
-                    handle_message(state, question)
-                    save_and_rerun()
+                    submit_chat(question)
     for message in state["messages"]:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+
+    render_feedback(state, conversation_id, path)
 
     mode = state["mode"]
     if mode == "offer":
@@ -399,10 +444,9 @@ def render_app() -> None:
             state["tickets"] = []
             save_and_rerun()
 
-    prompt = st.chat_input("Ask an IT or HR question", disabled=mode != "chat")
+    prompt = st.chat_input("Ask an IT or HR question", max_chars=MAX_CHAT_CHARS, disabled=mode != "chat")
     if prompt and mode == "chat":
-        handle_message(state, prompt)
-        save_and_rerun()
+        submit_chat(prompt)
 
 
 def _valid_email(value: str) -> bool:
