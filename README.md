@@ -1,7 +1,7 @@
 # SmartDesk AI
 **Anuj Upadhyay · Interview Kickstart · Applied Agentic AI for Software Engineers**
 
-This folder contains the implementation plan. No application code has been written yet. Open this folder as the Codex workspace. Start with milestone 1 and check off each milestone only after its tests pass.
+Milestone 1 is complete. The Streamlit chat runs locally and returns a placeholder while routing and retrieval are under development. See [setup instructions](docs/skeleton.md) and [agent handoffs](changelog/). Check off each milestone only after its tests pass.
 
 ## Goal
 Build a Streamlit helpdesk where an employee can ask an IT or HR question, review and approve a support ticket when the answer is missing, and later check progress in the same chat. A policy answer should cite its source. A ticket should always require an explicit decision.
@@ -36,7 +36,7 @@ Use Python 3.12, LangGraph with SqliteSaver, LangChain, Sentence Transformers, F
 
 ## Implementation milestones
 
-- [ ] **1. Establish the project skeleton.** Add pyproject.toml, app.py, smartdesk/ modules for state, supervisor, retrieval, grading, tickets and storage, plus data/, tests/ and docs/. Add .env.example for LLM_BASE_URL, LLM_MODEL, LLM_API_KEY, GITHUB_TOKEN and GITHUB_REPOSITORY. Ignore secrets, SQLite files, virtual environments and generated indices. Provide a test fixture that runs without credentials.
+- [x] **1. Establish the project skeleton.** Add pyproject.toml, app.py, smartdesk/ modules for state, supervisor, retrieval, grading, tickets and storage, plus data/, tests/ and docs/. Add .env.example for LLM_BASE_URL, LLM_MODEL, LLM_API_KEY, GITHUB_TOKEN and GITHUB_REPOSITORY. Ignore secrets, SQLite files, virtual environments and generated indices. Provide a test fixture that runs without credentials.
 - [ ] **2. Build the knowledge base.** Target 40 reviewed entries, 20 IT and 20 HR, meeting the brief's 30-entry minimum. Investigate [HR policies](https://huggingface.co/datasets/strova-ai/hr-policies-qa-dataset) and [IT tickets](https://huggingface.co/datasets/Console-AI/IT-helpdesk-synthetic-tickets). Verify availability, useful answers and redistribution terms before inclusion. The IT candidate contains synthetic examples. Remove personal data, duplicates and conflicting policies. Include onboarding and payroll. Keep a deliberate gap such as monitor flickering.
 - [ ] **3. Index and retrieve.** Store each self-contained Q&A as one JSONL record with id, domain, topic, question, answer and source. Keep procedures intact. Use LangChain to embed records locally and build separate FAISS indices. Return the top three matches with stable source IDs. Test paraphrases and domain isolation.
 - [ ] **4. Implement the supervisor and corrective retrieval.** Route by intent and conversation history. Clarify ambiguous intent and politely decline unrelated questions. Have each specialist grade whether the retrieved passages support an answer. Require a structured verdict of relevant, ambiguous or irrelevant. Rewrite only once per question, preserving the original intent. Cite only retrieved passages. Offer escalation if evidence remains insufficient. Never create an issue from a grader decision.
