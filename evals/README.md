@@ -24,6 +24,11 @@ to configure Gemini or an explicit OpenAI-compatible model endpoint. The endpoin
 fictional questions, chat context and policy passages. Only use public or
 fictional inputs in reports you plan to commit.
 
+To run the Gemini and FAISS scorecard on GitHub, add `GEMINI_API_KEY` as an
+Actions repository secret and run [Live Gemini evaluation](https://github.com/anuj-io/smartdesk-ai/actions/workflows/gemini-eval.yml)
+on `main`. The workflow builds the indexes and adds the scorecard to the job
+summary. Push and pull request checks use the offline workflow.
+
 ```sh
 uv run --locked --extra retrieval python -m smartdesk.eval --engine faiss --live --output evals/runs/live
 python3 evals/compare.py evals/runs/faiss.json evals/runs/live.json

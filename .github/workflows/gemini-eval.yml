@@ -1,0 +1,33 @@
+name: Live Gemini evaluation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the FAISS indexes
+        run: uv run --locked --extra retrieval python -m smartdesk.index build --allow-download
+      - name: Score fictional conversations with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [[ -z "${GEMINI_API_KEY:-}" ]]; then
+            echo "::error::Set the GEMINI_API_KEY repository secret before running this workflow."
+            exit 1
+          fi
+          uv run --locked --extra retrieval python -m smartdesk.eval --engine faiss --live --output evals/runs/ci-gemini
+          cat evals/runs/ci-gemini.md >> "$GITHUB_STEP_SUMMARY"
