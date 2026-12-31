@@ -9,6 +9,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from smartdesk.grading import Verdict
+from smartdesk.privacy import scrub_model_messages
 from smartdesk.state import Domain, Settings
 
 Action = Literal["answer", "clarify", "decline", "escalate", "create", "track"]
@@ -164,6 +165,6 @@ class GeminiModel:
 def structured_call(model, schema: type[Schema], system: str, content: str) -> Schema:
     """Validate structured responses, including responses from injected test models."""
     result = model.with_structured_output(schema, method="function_calling").invoke(
-        [("system", system), ("human", content)]
+        scrub_model_messages([("system", system), ("human", content)])
     )
     return schema.model_validate(result)
