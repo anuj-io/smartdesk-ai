@@ -1,5 +1,7 @@
 # Evaluating SmartDesk
 
+[AWS trial screenshots, PDF and live model results](../docs/reports/aws-demo/)
+
 The [case set](cases.jsonl) contains 25 fictional conversations and 33 turns.
 Run it before changing prompts, grading or search. It calls the supervisor and
 its grade node directly. A create decision means the conversation should enter

@@ -1,5 +1,7 @@
 # SmartDesk demo
 
+[AWS trial screenshots, PDF and live model results](reports/aws-demo/)
+
 These screenshots show the local model with FAISS and the SQLite ticket backend.
 The separate GitHub check used a dedicated private repository.
 

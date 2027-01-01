@@ -4,7 +4,7 @@ Ask an IT or HR question, review the cited policy, or prepare and track a suppor
 ticket in the same Streamlit chat. Each ticket requires explicit approval.
 The demo uses a fictional handbook with 23 IT and 29 HR policies.
 
-[Annotated demo](docs/demo.md) · [Knowledge sources](docs/sources.md) · [Ticket recovery](docs/tickets.md) · [Agent handoffs](changelog/)
+[AWS results and screenshots](docs/reports/aws-demo/) · [Annotated demo](docs/demo.md) · [Knowledge sources](docs/sources.md) · [Ticket recovery](docs/tickets.md) · [Agent handoffs](changelog/)
 
 ## Run locally
 
@@ -79,6 +79,12 @@ For an interactive Streamlit deployment, set the key in the app host's secrets
 and use persistent storage if the SQLite database must survive restarts.
 
 ## Evaluation
+
+Gemini produced the correct final action on **30 of 33 turns**. Bedrock
+GPT-OSS 20B scored 28/33 and 27/33 across two runs. Qwen3-4B scored 26/33.
+Both Bedrock runs passed the near-miss, ticket boundary and citation checks.
+See the [live comparison and limitations](evals/baseline/bedrock.md) or
+[inspect the AWS trial screenshots and PDF](docs/reports/aws-demo/).
 
 The [evaluation guide](evals/README.md) explains how to measure retrieval,
 routing, citations, retries and latency across 33 turns. Run the following
@@ -178,6 +184,10 @@ The [original project plan](https://github.com/anuj-io/smartdesk-ai/blob/07de9bd
 records the initial acceptance scenarios and course references.
 
 ## Private container demo
+
+The [EC2 trial report](docs/reports/aws-demo/SmartDesk-AWS.pdf) shows the
+offline demo and ticket recovery after a reboot. The later Bedrock benchmark
+ran separately in CloudShell.
 
 Build with `docker build -t smartdesk:ci .` and run
 `bash scripts/container-smoke.sh` to check health, recreation, fictional

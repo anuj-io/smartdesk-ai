@@ -1,5 +1,7 @@
 # Bedrock GPT-OSS 20B with FAISS
 
+[AWS trial screenshots, PDF and live model results](../../docs/reports/aws-demo/)
+
 Two live runs on 1 January 2027 used SmartDesk commit 1362098 in AWS CloudShell
 with the same 25 fictional conversations. Keep Gemini as the default. Bedrock
 made fewer correct final decisions and cited fewer expected sources.

@@ -1,0 +1,2 @@
+smoke	Recreate with the same volume and restore SQL	2026-12-31T20:20:36.6498229Z ok{"mode": "seed", "ticket_id": 1, "status": "open"}
+smoke	Recreate with the same volume and restore SQL	2026-12-31T20:20:39.6827753Z ok{"mode": "verify", "ticket_id": 1, "status": "open"}

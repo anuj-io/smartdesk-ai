@@ -1,5 +1,7 @@
 # First evaluation results
 
+[AWS trial screenshots, PDF and live model results](../../docs/reports/aws-demo/)
+
 The local Qwen model improved final actions by three turns over offline rules
 using the same FAISS index. It still missed seven answerable turns. The
 largest opportunity is routing. Five of the seven failed before a search.

@@ -1,0 +1,5 @@
+Thu Dec 31 20:25:20 UTC 2026
+2026-12-31 20:22:01
+sha256:1b278cda99bfcefb211dbce8da24a979d20bdccc4551a79b0d54e02a64e23c2b healthy
+ok
+{"mode": "verify", "ticket_id": 1, "status": "open"}
