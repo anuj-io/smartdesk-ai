@@ -55,6 +55,8 @@ def _chat_model(model: str, key: str, url: str | None):
 
 
 def uses_gemini(settings: Settings) -> bool:
+    if settings.provider != "auto":
+        return False
     url = settings.llm_base_url.strip()
     return url.rstrip("/") == GEMINI_OPENAI_URL.rstrip("/") or (
         not url and bool(settings.gemini_api_key or settings.llm_model in (
@@ -64,6 +66,12 @@ def uses_gemini(settings: Settings) -> bool:
 
 
 def has_configured_model(settings: Settings) -> bool:
+    if settings.provider == "bedrock":
+        return True
+    if settings.provider == "offline":
+        return False
+    if settings.provider != "auto":
+        raise ValueError("Unknown LLM_PROVIDER")
     if uses_gemini(settings):
         return bool(settings.gemini_api_key or settings.llm_api_key)
     return bool(settings.llm_model and settings.llm_api_key)
@@ -73,6 +81,9 @@ def configured_model(settings: Settings):
     """Keep offline and generic OpenAI-compatible modes available."""
     if not has_configured_model(settings):
         return None
+    if settings.provider == "bedrock":
+        from smartdesk.bedrock import BedrockModel
+        return BedrockModel(settings)
     if uses_gemini(settings):
         return GeminiModel(settings.gemini_api_key or settings.llm_api_key)
     return _chat_model(settings.llm_model, settings.llm_api_key, settings.llm_base_url or None)

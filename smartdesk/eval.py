@@ -188,8 +188,8 @@ def main(argv=None):
         from dotenv import load_dotenv
         load_dotenv()
         settings = Settings.from_env()
-        if not settings.llm_base_url and not uses_gemini(settings):
-            parser.error("--live requires an explicit endpoint or Gemini configuration")
+        if settings.provider != "bedrock" and not settings.llm_base_url and not uses_gemini(settings):
+            parser.error("--live requires an explicit endpoint, Bedrock or Gemini configuration")
         client = configured_model(settings)
         if client is None:
             parser.error("--live requires a model and an API key")
@@ -210,10 +210,12 @@ def main(argv=None):
     turns, probes = evaluate(cases, records, graph, model)
     if model and model.calls and model.calls == model.errors:
         parser.error("All model calls failed. Check endpoint, credentials and structured output support.")
+    model_name = settings.bedrock_model if settings.provider == "bedrock" else settings.llm_model
     meta = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "engine": args.engine, "mode": "live" if model else "offline",
-        "model": (GEMINI_TEXT_MODEL if uses_gemini(settings) else settings.llm_model) if model else None,
+        "model": (GEMINI_TEXT_MODEL if uses_gemini(settings) else model_name) if model else None,
+        "provider": ("bedrock" if settings.provider == "bedrock" else "gemini" if uses_gemini(settings) else "openai") if model else "offline",
         "decision_model": GEMINI_DECISION_MODEL if model and uses_gemini(settings) else None,
         "model_calls": model.calls if model else 0, "model_errors": model.errors if model else 0,
         "calls_by_schema": model.by_schema if model else {},

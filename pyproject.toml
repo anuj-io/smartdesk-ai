@@ -24,6 +24,9 @@ retrieval = [
     "sentence-transformers>=3,<6",
     "faiss-cpu>=1.9,<2",
 ]
+bedrock = [
+    "boto3>=1.45.11",
+]
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]

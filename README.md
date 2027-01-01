@@ -192,3 +192,24 @@ Open http://127.0.0.1:8501 locally. The image defaults to offline lexical
 search. Keep the port private and use fictional data only. The rolling SQL
 export lives alongside SQLite in /state. A volume alone cannot protect
 against host loss.
+
+## Amazon Bedrock
+
+Set `LLM_PROVIDER=bedrock` to use the same Bedrock model for routing, grading,
+rewrites and excerpts. The default is `BEDROCK_MODEL=openai.gpt-oss-20b-1:0`.
+Use an AWS session with permission to invoke that model or set
+`AWS_BEARER_TOKEN_BEDROCK` privately. The region defaults to us-east-1.
+This mode ignores Gemini and generic endpoint settings. Return to
+`LLM_PROVIDER=auto` for previous behavior or use `offline` to disable cloud calls.
+
+```sh
+export LLM_PROVIDER=bedrock AWS_REGION=us-east-1
+uv run --locked --extra bedrock streamlit run app.py
+# With the FAISS indexes built, run the fictional suite. Live calls incur fees.
+uv run --locked --extra bedrock --extra retrieval python -m smartdesk.eval --live --engine faiss --output evals/runs/bedrock
+python evals/compare.py evals/baseline/qwen-faiss.json evals/runs/bedrock.json
+```
+
+The [Bedrock Chat Completions endpoint](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html)
+must support forced tools. The standard Docker image can use a runtime bearer token.
+Install the bedrock extra for AWS session signing. Keep credentials out of images and Git.
