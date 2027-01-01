@@ -115,3 +115,5 @@ save the turn to the ignored local file `evals/candidates.jsonl`. It stores no
 conversation ID or employee field. Remove names, addresses and any context
 that could identify a person before saving. A reviewer must confirm the
 expected action, domain and citations before adding a case to the suite.
+
+See the [Bedrock, Gemini and Qwen comparison](baseline/bedrock.md) for two live GPT-OSS runs.
