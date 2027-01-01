@@ -53,3 +53,15 @@ def test_session_signing(monkeypatch):
     headers = client._headers(b"{}")
     assert "/us-east-1/bedrock/aws4_request" in headers["Authorization"]
     assert headers["X-Amz-Security-Token"] == "temporary"
+
+
+@pytest.mark.parametrize("calls", [[], [{"function": {"name": "Wrong", "arguments": "{}"}}]])
+def test_invalid_tool_rejected(monkeypatch, calls):
+    def post(url, **kwargs):
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"choices": [{"message": {"tool_calls": calls}}]})
+
+    monkeypatch.setattr(httpx, "post", post)
+    client = configured_model(Settings(provider="bedrock", bedrock_token="fictional"))
+    with pytest.raises(ValueError, match="Unexpected Bedrock"):
+        structured_call(client, RouteDecision, "system", "question")

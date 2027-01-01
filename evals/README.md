@@ -20,7 +20,7 @@ uv run --locked --extra retrieval python -m smartdesk.eval --engine reranked --o
 ```
 
 For a live run, use the [model setup](../README.md#semantic-search-and-model-setup)
-to configure Gemini or an explicit OpenAI-compatible model endpoint. The endpoint receives
+to configure Gemini, [Amazon Bedrock](../README.md#amazon-bedrock) or an explicit OpenAI-compatible model endpoint. The endpoint receives
 fictional questions, chat context and policy passages. Only use public or
 fictional inputs in reports you plan to commit.
 
